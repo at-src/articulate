@@ -1,0 +1,17 @@
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode gzip
+	handle /api/* {
+		reverse_proxy {$PHONIX_URL:phonix:8000}
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+	header Permissions-Policy "microphone=(self)"
+}

@@ -1,0 +1,11 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+transformers>=4.44
+numpy
+scipy
+librosa>=0.10
+soundfile
+pyyaml
+gdown>=5.1
+faster-whisper>=1.0

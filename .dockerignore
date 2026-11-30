@@ -1,0 +1,9 @@
+.git
+.secrets
+.env
+spikes
+samples
+web/node_modules
+web/target
+web/dist
+**/__pycache__

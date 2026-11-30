@@ -1,0 +1,11 @@
+.secrets/
+.env
+spikes/out/
+samples/
+web/node_modules/
+web/target/
+web/dist/
+**/__pycache__/
+*.pyc
+context.txt
+spikes/
