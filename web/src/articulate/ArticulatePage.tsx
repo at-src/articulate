@@ -23,6 +23,14 @@ import "./articulate.css";
 type Mode = "practice" | "free";
 type CoachLang = "en" | "hi";
 const VIEW: ViewFlags = { pressure: true, particles: true, grid: false, calipers: false };
+/** once per take both heads turn ~35° and back (3 s), so the view shows it is a 3D model */
+let turnFrom = 0;
+const TURN_S = 3;
+function turnAngle(): number {
+  const t = (performance.now() - turnFrom) / 1000;
+  if (!turnFrom || t < 0 || t > TURN_S) return 0;
+  return 0.6 * Math.sin((Math.PI * t) / TURN_S) ** 2;
+}
 
 const LANGS: { id: string; label: string }[] = [
   { id: "en-us", label: "English (US)" },
@@ -42,6 +50,10 @@ const PRESETS: { text: string; lang: string; note: string }[] = [
   { text: "ठंडा", lang: "hi", note: "breathy ठ" },
   { text: "दाल", lang: "hi", note: "the name Rahul" },
   { text: "தமிழ்", lang: "ta", note: "Tamil ழ" },
+  { text: "I think this is the third thing", lang: "en-us", note: "sentence · th" },
+  { text: "तोता डाल पर बैठा है", lang: "hi", note: "sentence · त ड ठ" },
+  { text: "मेरा नाम राहुल है", lang: "hi", note: "sentence" },
+  { text: "வாழைப்பழம் நல்லது", lang: "ta", note: "sentence · ழ" },
 ];
 
 const REST = { jaw: 0.5, tbX: 4.6, tbY: 7.2, ttX: 6.6, ttY: 8.6, ttCurl: 0, root: 0, lipAp: 0.15, lipProt: 0, lipWidth: 0.5, labiodental: 0, velum: 0, larynx: 0, epilarynx: 0, ventricular: 0, lateral: 0, dorsum: 0 };
@@ -95,11 +107,11 @@ function useFrame() {
 }
 
 // ---------------------------------------------------------------- one head
-function Head(props: { src: HeadSource; title: string; sub: string; color: string; facing: 1 | -1; badge?: string }) {
+function Head(props: { src: HeadSource; title: string; sub: string; color: string; facing: 1 | -1; badge?: string; note?: string }) {
   const { src } = props;
   const feed = useMemo<HeadFeed>(() => {
     const model = getModel(src.body, src.sampleRate);
-    return { model, view: VIEW, maxDpr: 1.5, facing: props.facing, pose: "side", frame: () => ({ tele: src.tele(), artic: src.artic(), epoch: src.epoch }) };
+    return { model, view: VIEW, maxDpr: 1.5, facing: props.facing, pose: "side", turn: turnAngle, frame: () => ({ tele: src.tele(), artic: src.artic(), epoch: src.epoch }) };
   }, [src, props.facing]);
   const overlay = useMemo(
     () =>
@@ -122,6 +134,7 @@ function Head(props: { src: HeadSource; title: string; sub: string; color: strin
       )}
       <div className="ar-head-view">
         <AnatomyView3D feed={feed} readouts={false} overlay={overlay} />
+        {props.note && <div className="ar-head-note">{props.note}</div>}
       </div>
     </section>
   );
@@ -284,6 +297,7 @@ export function ArticulatePage() {
               setLiveSrc(live);
               setLastLive(live);
               void live.start(stream, lang).catch(() => setError("Live view unavailable; the analysis still runs when you stop."));
+              turnFrom = performance.now() + 1200;
               if (what === "attempt" && targetClip) {
                 targetClip.seek(0);
                 setTimeout(() => void targetClip.play(1), 250);
@@ -455,12 +469,12 @@ export function ArticulatePage() {
       <main className="ar-grid">
         <div className={`ar-cams${practice ? "" : " solo"}`}>
           <figure className="ar-panel ar-cam">
-            <figcaption>{liveSrc && recording ? "You · live articulation" : youClip ? `You · your take${score != null && practice ? ` · score ${score}` : ""}` : "You · articulation from your voice"}</figcaption>
-            <Head src={youSrc} title="" sub="" color={V.amber} facing={1} badge={liveSrc && recording ? "● LIVE" : undefined} />
+            <figcaption>{liveSrc && recording ? "Your mouth · live" : youClip ? `Your mouth · replay of your take${score != null && practice ? ` · score ${score}` : ""}` : "Your mouth"}</figcaption>
+            <Head src={youSrc} title="" sub="" color={V.amber} facing={1} badge={liveSrc && recording ? "● LIVE" : undefined} note={busy.startsWith("Analys") ? "Analysing your take…" : undefined} />
           </figure>
           {practice && (
             <figure className="ar-panel ar-cam">
-              <figcaption>{target ? (target.source === "reference" ? "Target · native recording" : `Target · “${target.text}” · how it should be made`) : "Target"}</figcaption>
+              <figcaption>{target ? (target.source === "reference" ? "Target · native recording" : `How “${target.text}” is made`) : "How it is made"}</figcaption>
               {targetClip ? (
                 <Head src={targetClip} title="" sub="" color={V.green} facing={-1} />
               ) : (

@@ -40,6 +40,8 @@ export interface HeadFeed {
   facing?: 1 | -1;
   /** "side": hold a close side cutaway of the mouth (Articulate) instead of turning to the face */
   pose?: "side";
+  /** a turn of the head away from its resting view (radians, 0 = rest), e.g. a short demo turn */
+  turn?: () => number;
 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -119,7 +121,19 @@ export function AnatomyView3D(props: { slots?: SlotsFn; info?: InfoFn; showForma
       camera.position.copy(controls.target).add(off.setFromSpherical(s0));
       if (tween.t >= 1) tween.on = false;
     };
-    controls.addEventListener("start", () => (tween.on = false));
+    // a fed head turned by hand goes back to its resting view a few seconds after it is let go
+    let held = false;
+    let backAt = 0;
+    controls.addEventListener("start", () => {
+      tween.on = false;
+      held = true;
+      backAt = 0;
+    });
+    controls.addEventListener("end", () => {
+      held = false;
+      if (feedRef.current) backAt = performance.now() + 2500;
+    });
+    let lastTurn = 0;
     let posed: VoiceModel | null = null;
     /** the head centre the camera was placed for (a new body moves the view with it) */
     const posedTarget = new THREE.Vector3();
@@ -232,6 +246,19 @@ export function AnatomyView3D(props: { slots?: SlotsFn; info?: InfoFn; showForma
         refit = false;
         stepTween(dt);
         controls.update(dt);
+        if (backAt && now >= backAt && !held) {
+          backAt = 0;
+          home();
+        }
+        const turn = feed?.turn?.() ?? 0;
+        if (!held && !backAt && !tween.on && (turn !== 0 || lastTurn !== 0)) {
+          const g = rest(r.poses(m));
+          const v = g.pos.clone().sub(g.target).applyAxisAngle(camera.up, turn * (feed?.facing ?? 1));
+          camera.position.copy(g.target).add(v);
+          controls.target.copy(g.target);
+          camera.lookAt(g.target);
+        }
+        lastTurn = turn;
         const f = m.frame(a);
         const readouts = readoutsRef.current && !clean;
         if (readouts && (++fTick % 4 === 0 || formants.length === 0)) formants = m.transfer(a).formants;

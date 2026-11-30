@@ -20,7 +20,7 @@ app = FastAPI(title="Articulate phonix")
 _state = {"ready": False, "loading": "", "error": ""}
 # the phone model hears a native English θ/ð as s/z or f/d some of the time; with some support for
 # the target itself that is accepted (the learner error we teach is the stop t/tʰ/d, not s)
-TOLERATE = {"θ": ("s", "f"), "ð": ("z", "d", "v")}
+TOLERATE = {"θ": ("s", "f"), "ð": ("z", "d", "v"), "h": ("ɦ",), "ɦ": ("h",)}
 HI_CORONAL = {"t̪", "t̪ʰ", "d̪", "d̪ʰ", "ʈ", "ʈʰ", "ɖ", "ɖʰ"}
 HI_ALVEOLAR = {"cʰ": "tʰ", "c": "t", "ɟ": "d"}
 
