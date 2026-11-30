@@ -102,7 +102,7 @@ def build_postures():
     from .phones import _C, _V
     from .recognize import model_for
 
-    path = os.path.join(CACHE_DIR, "postures.json")
+    path = os.path.join(CACHE_DIR, "postures2.json")
     if os.path.exists(path):
         try:
             _POSTURES.update(_json.load(open(path)))

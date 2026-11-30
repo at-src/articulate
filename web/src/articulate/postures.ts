@@ -10,7 +10,7 @@ const KEYS = Object.keys(REST);
 let table: Record<string, Artic> = {};
 let loading: Promise<void> | null = null;
 
-const ALIAS: Record<string, string> = { th: "tʰ", kh: "kʰ", ph: "pʰ", g: "ɡ", "gʰ": "ɡʰ", "t̪": "t", "d̪": "d", "t̪ʰ": "tʰ", "d̪ʰ": "d", aː: "ɑː", a: "a", ɐ: "ə", "ɚ": "ə", "ɜː": "ɜ" };
+const ALIAS: Record<string, string> = { th: "tʰ", kh: "kʰ", ph: "pʰ", g: "ɡ", "gʰ": "ɡʰ", "t̪ʰ": "t̪", "d̪ʰ": "d̪", "d̪ʱ": "d̪", aː: "ɑː", a: "a", ɐ: "ə", "ɚ": "ə", "ɜː": "ɜ" };
 
 export function loadPostures(): Promise<void> {
   if (!loading)
@@ -47,7 +47,7 @@ export function withLoudness(target: Artic, loud: number, voiced: boolean): Arti
   if (loud < 0.02) return target;
   const out = { ...target };
   const closed = (target.lipAp ?? 1) < 0.05 || (target.labiodental ?? 0) > 0.5;
-  if (!closed) out.jaw = Math.max(target.jaw ?? REST.jaw, REST.jaw + (voiced ? 0.9 : 0.4) * loud);
+  if (!closed) out.jaw = (target.jaw ?? REST.jaw) + (voiced ? 0.22 : 0.08) * loud;
   return out;
 }
 

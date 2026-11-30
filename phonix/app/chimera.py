@@ -10,7 +10,7 @@ import threading
 from .config import CACHE_DIR, CHIMERA_BIN
 
 # model-token -> CHIMERA IPA
-TO_CHIMERA = {"th": "tʰ", "kh": "kʰ", "ph": "pʰ", "t̪": "t", "d̪": "d", "t̪ʰ": "tʰ", "d̪ʰ": "dʰ", "g": "ɡ", "gʰ": "ɡʰ", "ɑː": "ɑː", "ɾ": "ɾ"}
+TO_CHIMERA = {"th": "tʰ", "kh": "kʰ", "ph": "pʰ", "g": "ɡ", "gʰ": "ɡʰ", "ɑː": "ɑː", "ɾ": "ɾ"}
 ARTIC_KEYS = ["jaw", "tbX", "tbY", "ttX", "ttY", "ttCurl", "root", "lipAp", "lipProt", "lipWidth", "labiodental", "velum", "larynx", "epilarynx", "ventricular", "lateral", "dorsum"]
 _lock = threading.Lock()
 
@@ -20,13 +20,12 @@ def available() -> bool:
 
 
 def to_chimera_ipa(ipa: str) -> str:
-    s = ipa.replace("t̪", "t").replace("d̪", "d")
-    return s
+    return ipa
 
 
 def render(ipa: str, body: str = "male", rate: float = 1.0) -> dict:
     """Render IPA; returns ids of wav/tele/artic in the cache plus phone marks."""
-    key = hashlib.sha1(f"{ipa}|{body}|{rate}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(f"{ipa}|{body}|{rate}|dental".encode()).hexdigest()[:16]
     base = os.path.join(CACHE_DIR, f"t_{key}")
     if not os.path.exists(base + ".json"):
         args = [CHIMERA_BIN, "render", "speech", base, to_chimera_ipa(ipa), body, "--artic", base + ".json", "--tele", base + ".tele"]

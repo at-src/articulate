@@ -7,7 +7,8 @@
 import type { HumanArtic } from "../wasm/engine.ts";
 import type { TelemetryMessage } from "../worklet/protocol.ts";
 import type { HeadSource, PhoneMark } from "./clip.ts";
-import { REST, approach, loadPostures, postureOf, withLoudness, type Artic } from "./postures.ts";
+import { REST, approach, loadPostures, withLoudness, type Artic } from "./postures.ts";
+import { VoiceShaper, type Heard } from "./voice.ts";
 
 const WORKLET = `
 class Tap extends AudioWorkletProcessor {
@@ -73,7 +74,6 @@ export class LiveSource implements HeadSource {
   level = 0;
   /** the sound being made right now (server) */
   cur: { p: string; at: number } | null = null;
-  private curMark: PhoneMark | null = null;
   /** displayed mouth state, recorded for the scopes */
   private state: Artic = { ...REST };
   private track: { t: number; f: Artic }[] = [];
@@ -91,7 +91,11 @@ export class LiveSource implements HeadSource {
   private raf = 0;
   private lastTick = 0;
   private stoppedAt = 0;
-  private last = { pitch: 0, loud: 0 };
+  private last = { pitch: 0, loud: 0, rms: 0 };
+  private shaper = new VoiceShaper();
+  private ffd: Float32Array<ArrayBuffer> | null = null;
+  heard: Heard = { kind: "silence", label: "", f1: 0, f2: 0, posture: null };
+  private localMark: PhoneMark | null = null;
   readonly rec = { t: [] as number[], lo: [] as number[], hi: [] as number[], pitch: [] as number[], loud: [] as number[] };
   readonly spec: HTMLCanvasElement = Object.assign(document.createElement("canvas"), { width: SPEC_COLS, height: SPEC_BINS });
   private specCtx = this.spec.getContext("2d")!;
@@ -143,6 +147,7 @@ export class LiveSource implements HeadSource {
     this.analyser = an;
     this.td = new Float32Array(an.fftSize);
     this.fd = new Uint8Array(an.frequencyBinCount);
+    this.ffd = new Float32Array(an.frequencyBinCount);
     this.t0 = performance.now();
     (window as unknown as { __live: LiveSource }).__live = this;
     const tick = () => {
@@ -166,7 +171,6 @@ export class LiveSource implements HeadSource {
       if (m.text !== undefined && !this.browserText) this.transcript = m.text;
       if (m.phones) this.phones.push(...m.phones);
       if (m.cur) {
-        if (!this.cur || this.cur.p !== m.cur.p) this.curMark = { p: m.cur.p, start: this.now, end: this.now + 0.1 };
         this.cur = { p: m.cur.p, at: performance.now() };
       }
       if (m.rms !== undefined) this.level = m.rms;
@@ -215,10 +219,14 @@ export class LiveSource implements HeadSource {
     const nowMs = performance.now();
     const dt = this.lastTick ? Math.min(0.1, (nowMs - this.lastTick) / 1000) : 0.016;
     this.lastTick = nowMs;
-    // mouth: the current sound's posture (fresh for 250 ms), opened by loudness
-    const fresh = this.cur && nowMs - this.cur.at < 250 && f.loud > 0.015;
-    const base = (fresh && postureOf(this.cur!.p)) || REST;
-    approach(this.state, withLoudness(base, f.loud, f.pitch > 0), dt);
+    // mouth: shaped in the browser from this frame's sound (formants / hiss / silence), no network
+    an.getFloatFrequencyData(this.ffd!);
+    const h = this.shaper.hear(d, this.ffd!, an.context.sampleRate, f.rms, f.pitch > 0, dt);
+    this.heard = h;
+    if (h.label && (!this.localMark || this.localMark.p !== h.label || this.now - this.localMark.end > 0.05)) this.localMark = { p: h.label, start: this.now, end: this.now };
+    if (this.localMark && h.label) this.localMark.end = this.now;
+    const base = h.posture || REST;
+    approach(this.state, h.kind === "silence" ? REST : withLoudness(base, f.loud, f.pitch > 0), dt, h.kind === "silence" ? 0.07 : 0.04);
     this.track.push({ t: this.now, f: { ...this.state } });
     if (this.track.length > 4000) this.track.splice(0, this.track.length - 4000);
 
@@ -255,15 +263,19 @@ export class LiveSource implements HeadSource {
     return this.stopped ? { pitch: 0, loud: 0 } : this.last;
   }
 
-  private measure(): { pitch: number; loud: number } {
+  private measure(): { pitch: number; loud: number; rms: number } {
     const an = this.analyser, d = this.td;
-    if (!an || !d) return { pitch: 0, loud: 0 };
+    if (!an || !d) return { pitch: 0, loud: 0, rms: 0 };
     an.getFloatTimeDomainData(d);
     let e = 0;
+    // loudness of the last ~25 ms only, so the mouth opens and closes with the voice
+    const tail = Math.min(d.length, Math.floor(an.context.sampleRate * 0.025));
+    for (let i = d.length - tail; i < d.length; i++) e += d[i] * d[i];
+    const rms = Math.sqrt(e / tail);
+    e = 0;
     for (let i = 0; i < d.length; i++) e += d[i] * d[i];
-    const rms = Math.sqrt(e / d.length);
     const loud = Math.min(1, rms * 8);
-    if (rms < 0.004) return { pitch: 0, loud };
+    if (rms < 0.004) return { pitch: 0, loud, rms };
     const sr = an.context.sampleRate;
     const lo = Math.floor(sr / 400), hi = Math.floor(sr / 70);
     let best = 0, lag = 0;
@@ -273,7 +285,7 @@ export class LiveSource implements HeadSource {
       if (c > best) { best = c; lag = L; }
     }
     const voiced = (2 * best) / e > 0.45;
-    return { pitch: voiced && lag ? sr / lag : 0, loud };
+    return { pitch: voiced && lag ? sr / lag : 0, loud, rms };
   }
 
   artic(): HumanArtic {
@@ -282,8 +294,9 @@ export class LiveSource implements HeadSource {
   tele(): TelemetryMessage | null {
     return null;
   }
+  /** the sound being made right now: the browser's own reading, instantly */
   phoneAt(): PhoneMark | null {
-    const c = this.cur;
-    return c && performance.now() - c.at < 400 ? this.curMark : null;
+    if (this.heard.label && this.localMark) return this.localMark;
+    return null;
   }
 }
