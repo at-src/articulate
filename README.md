@@ -105,6 +105,9 @@ Run on real recordings, not on the developer's voice:
   tip; the comparison and feedback still use the dental target.
 - The Hindi phone model has no published accuracy figures. Tamil and other languages use the
   multilingual English-pretrained model; ழ is shown as a target but its detection is not validated.
+- The Hindi phone model has no alveolar t/d category. Against a dental or retroflex Hindi target,
+  its palatal outputs c/cʰ/ɟ (what it returns for an English alveolar t/d) are reported as alveolar
+  t/tʰ/d.
 - Spoken word requests use Whisper and can mishear a word; the text box corrects it.
 
 ## Third-party components

@@ -21,6 +21,8 @@ _state = {"ready": False, "loading": "", "error": ""}
 # the phone model hears a native English θ/ð as s/z or f/d some of the time; with some support for
 # the target itself that is accepted (the learner error we teach is the stop t/tʰ/d, not s)
 TOLERATE = {"θ": ("s", "f"), "ð": ("z", "d", "v")}
+HI_CORONAL = {"t̪", "t̪ʰ", "d̪", "d̪ʰ", "ʈ", "ʈʰ", "ɖ", "ɖʰ"}
+HI_ALVEOLAR = {"cʰ": "tʰ", "c": "t", "ɟ": "d"}
 
 
 def decode_audio(data: bytes) -> np.ndarray:
@@ -178,6 +180,10 @@ async def attempt(audio: UploadFile = File(...), lang: str = Form("en-us"), toke
     from .phones import canon, same
 
     for i, a in enumerate(r["aligned"]):
+        # the Hindi phone model has no English-style alveolar t/d; it files them under the nearest
+        # stops it knows (cʰ, c, ɟ). Next to a dental or retroflex target, report the alveolar stop.
+        if lang.startswith("hi") and a["target"] in HI_CORONAL and a["heard"] in HI_ALVEOLAR:
+            a["heard"] = HI_ALVEOLAR[a["heard"]]
         ok = same(a["heard"], a["target"], strict_set=set(toks)) or (a["heard"] is None and a["p_target"] >= 0.5) \
             or (a["heard"] in TOLERATE.get(a["target"], ()) and a["p_target"] >= 0.02)
         a["status"] = "good" if ok else ("close" if a["p_target"] >= 0.35 else "off")
