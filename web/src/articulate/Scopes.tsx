@@ -1,15 +1,15 @@
 /**
- * Synchronised scopes on one time axis: spectrogram, waveform, pitch, four articulator traces and a
- * phone lane. Live: a rolling 4 s window ending now. After a try: the whole take, frozen, with the
- * target's articulation overlaid (time-warped sound by sound onto your take) and a clickable cursor.
+ * Synchronised scope panels (one time axis shared by all): spectrogram, microphone (+ sounds),
+ * pitch, and one panel per articulator. Live: a rolling 4 s window ending now. After a try: the
+ * whole take, frozen and zoomed to the speech, with the target overlaid and a clickable cursor.
  */
 import { useEffect, useRef } from "react";
 import type { LiveSource } from "./live.ts";
 import type { ArticFrame } from "./api.ts";
 
 export interface Trace {
-  t: number[]; // seconds on the axis
-  v: Record<Lane, number[]>; // 0..1
+  t: number[];
+  v: Record<Lane, number[]>;
 }
 export type Lane = "tip" | "body" | "jaw" | "lips";
 export interface PhoneBox {
@@ -19,12 +19,11 @@ export interface PhoneBox {
   status?: "good" | "close" | "off";
   target?: string;
 }
-
 export const LANES: { key: Lane; label: string; lo: string; hi: string }[] = [
-  { key: "tip", label: "tongue tip", lo: "back", hi: "teeth" },
-  { key: "body", label: "tongue body", lo: "low", hi: "high" },
-  { key: "jaw", label: "jaw", lo: "closed", hi: "open" },
-  { key: "lips", label: "lips", lo: "spread", hi: "round" },
+  { key: "tip", label: "Tongue tip", lo: "back", hi: "teeth" },
+  { key: "body", label: "Tongue body", lo: "low", hi: "high" },
+  { key: "jaw", label: "Jaw opening", lo: "closed", hi: "open" },
+  { key: "lips", label: "Lip rounding", lo: "spread", hi: "round" },
 ];
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -46,33 +45,58 @@ export function traceOf(frames: { t: number; f: ArticFrame | Record<string, numb
   return tr;
 }
 
-const C = { bg: "#05090d", grid: "#10202c", axis: "#5f8ba0", you: "#ffb340", target: "#5be381", wave: "#8fe3b0", pitch: "#4fb6f2", bad: "#ff5d40", cursor: "#eef6f8" };
-const WINDOW = 4;
-
-export function Scopes(props: {
+export interface ScopeData {
   live: LiveSource | null;
-  /** frozen view: your analysed take */
-  you?: { trace: Trace; phones: PhoneBox[]; duration: number } | null;
-  /** target articulation already on your take's time axis (or on its own, before any try) */
-  target?: { trace: Trace; phones: PhoneBox[]; duration: number } | null;
-  /** the live source whose recorded audio scopes (spectrogram, wave, pitch) go with `you` */
   recorded?: LiveSource | null;
+  you?: { trace: Trace; phones: PhoneBox[]; duration: number } | null;
+  target?: { trace: Trace; phones: PhoneBox[]; duration: number } | null;
   cursor?: () => number | null;
   onSeek?: (t: number) => void;
   selected?: number | null;
-}) {
+}
+
+const C = { bg: "#0c1520", frame: "#3a4a5a", tick: "#c8d2dc", grid: "rgba(120,140,160,0.12)", you: "#ffb340", target: "#5be381", wave: "#8fe3b0", pitch: "#4fb6f2", bad: "#ff5d40", cursor: "#ffffff" };
+const WINDOW = 4;
+const FONT = "12px 'DejaVu Sans', Verdana, 'Segoe UI', sans-serif";
+
+function windowOf(p: ScopeData): { t0: number; t1: number; live: boolean } {
+  if (p.live) {
+    const t1 = Math.max(WINDOW, p.live.now);
+    return { t0: t1 - WINDOW, t1, live: true };
+  }
+  const ph = [...(p.you?.phones ?? []), ...(p.target?.phones ?? [])];
+  if (ph.length) {
+    let t0 = Math.max(0, Math.min(...ph.map((q) => q.start)) - 0.25);
+    let t1 = Math.max(...ph.map((q) => q.end)) + 0.25;
+    if (t1 - t0 < 0.8) {
+      const m = (t0 + t1) / 2;
+      t0 = Math.max(0, m - 0.4);
+      t1 = t0 + 0.8;
+    }
+    return { t0, t1, live: false };
+  }
+  return { t0: 0, t1: Math.max(p.you?.duration ?? 0, p.target?.duration ?? 0, p.recorded?.now ?? 0, 1), live: false };
+}
+
+type Kind = "spec" | "wave" | "pitch" | Lane;
+
+export function Panel(props: { kind: Kind; title: string; data: ScopeData; className?: string; ylabel?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef({ t0: 0, t1: 1 }).current;
-  const propsRef = useRef(props);
-  propsRef.current = props;
+  const dataRef = useRef(props.data);
+  dataRef.current = props.data;
+  const kindRef = useRef(props.kind);
+  kindRef.current = props.kind;
 
   useEffect(() => {
     const cv = ref.current!;
     const ctx = cv.getContext("2d")!;
     let raf = 0;
+    let win = { t0: 0, t1: 1, live: true };
+    const L = 46, R = 10, T = 4, B = 34;
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const p = propsRef.current;
+      const p = dataRef.current;
+      const kind = kindRef.current;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const W = cv.clientWidth, H = cv.clientHeight;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
@@ -80,133 +104,97 @@ export function Scopes(props: {
         cv.height = Math.round(H * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      win = windowOf(p);
+      const { t0, t1 } = win;
+      const pw = W - L - R, ph = H - T - B;
+      const X = (t: number) => L + ((t - t0) / (t1 - t0)) * pw;
       ctx.fillStyle = C.bg;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(L, T, pw, ph);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(L, T, pw, ph);
+      ctx.clip();
 
       const audio = p.live ?? p.recorded ?? null;
-      const liveMode = !!p.live;
-      let t0: number, t1: number;
-      if (liveMode) {
-        t1 = Math.max(WINDOW, p.live!.now);
-        t0 = t1 - WINDOW;
-      } else {
-        // zoom to where the speech is (your take's sounds and the warped target), with margin
-        const ph = [...(p.you?.phones ?? []), ...(p.target?.phones ?? [])];
-        if (ph.length) {
-          t0 = Math.max(0, Math.min(...ph.map((q) => q.start)) - 0.25);
-          t1 = Math.max(...ph.map((q) => q.end)) + 0.25;
-          if (t1 - t0 < 0.8) {
-            const m = (t0 + t1) / 2;
-            t0 = Math.max(0, m - 0.4);
-            t1 = t0 + 0.8;
+      const r = audio?.rec;
+      let i0 = 0;
+      const n = r?.t.length ?? 0;
+      if (r) while (i0 < n - 1 && r.t[i0] < t0) i0++;
+
+      if (kind === "spec" && audio && n > 1) {
+        const xa = X(r!.t[i0]), xb = X(r!.t[n - 1]);
+        ctx.imageSmoothingEnabled = true;
+        if (xb > xa) ctx.drawImage(audio.spec, i0, 0, n - i0, audio.spec.height, xa, T, xb - xa, ph);
+      }
+      if (kind === "wave") {
+        if (audio && n > 1) {
+          let m = 0.02;
+          for (let i = i0; i < n; i++) m = Math.max(m, -r!.lo[i], r!.hi[i]);
+          ctx.strokeStyle = C.wave;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          for (let i = i0; i < n; i++) {
+            const x = X(r!.t[i]);
+            ctx.moveTo(x, T + ph / 2 - (r!.hi[i] / m) * ph * 0.46);
+            ctx.lineTo(x, T + ph / 2 - (r!.lo[i] / m) * ph * 0.46 + 0.5);
           }
-        } else {
-          t0 = 0;
-          t1 = Math.max(p.you?.duration ?? 0, p.target?.duration ?? 0, audio?.now ?? 0, 1);
+          ctx.stroke();
+        }
+        // sounds along the bottom edge
+        const lane = (boxes: PhoneBox[], y: number, h: number, color: string, k0 = -1) => {
+          boxes.forEach((q, k) => {
+            if (q.end < t0 || q.start > t1) return;
+            const xa = X(q.start), xb = Math.max(xa + 14, X(q.end));
+            const bad = q.status && q.status !== "good";
+            ctx.fillStyle = bad ? "rgba(255,93,64,0.25)" : "rgba(12,21,32,0.85)";
+            ctx.fillRect(xa, y, xb - xa - 1, h);
+            ctx.strokeStyle = k === k0 ? C.cursor : bad ? C.bad : color;
+            ctx.lineWidth = k === k0 ? 2 : 1;
+            ctx.strokeRect(xa + 0.5, y + 0.5, xb - xa - 2, h - 1);
+            ctx.fillStyle = bad ? C.bad : color;
+            ctx.font = "bold 12px ui-monospace, Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(q.p, (xa + xb) / 2, y + h / 2 + 1);
+            ctx.textAlign = "left";
+          });
+        };
+        const bh = Math.min(20, ph * 0.22);
+        if (p.live) lane(p.live.phones, T + ph - bh - 2, bh, C.you);
+        else {
+          if (p.target) lane(p.target.phones, T + 2, bh, C.target, p.selected ?? -1);
+          if (p.you) lane(p.you.phones, T + ph - bh - 2, bh, C.you, p.selected ?? -1);
         }
       }
-      view.t0 = t0;
-      view.t1 = t1;
-      const L = 92, R = 10;
-      const pw = W - L - R;
-      const X = (t: number) => L + ((t - t0) / (t1 - t0)) * pw;
-
-      // rows
-      const rows = [
-        { id: "spec", h: 0.2, title: "Spectrogram · 0–8 kHz" },
-        { id: "wave", h: 0.1, title: "Microphone" },
-        { id: "pitch", h: 0.1, title: "Pitch · voicing" },
-        ...LANES.map((l) => ({ id: l.key, h: 0.105, title: l.label })),
-        { id: "phones", h: 0.1, title: "Sounds" },
-      ];
-      const top = 6, bottom = 20, gap = 5;
-      const avail = H - top - bottom - gap * (rows.length - 1);
-      let y = top;
-      const box: Record<string, { y: number; h: number }> = {};
-      for (const r of rows) {
-        const h = r.h * avail / rows.reduce((s, q) => s + q.h, 0);
-        box[r.id] = { y, h };
-        ctx.fillStyle = "#03070a";
-        ctx.fillRect(L, y, pw, h);
-        ctx.strokeStyle = C.grid;
-        ctx.strokeRect(L + 0.5, y + 0.5, pw - 1, h - 1);
-        ctx.fillStyle = C.axis;
-        ctx.font = "11px ui-monospace, 'JetBrains Mono', Consolas, monospace";
-        ctx.textBaseline = "middle";
-        ctx.fillText(r.title, 6, y + h / 2, L - 10);
-        y += h + gap;
-      }
-      // vertical grid + seconds axis
-      const span = t1 - t0;
-      const step = span > 6 ? 1 : span > 2.5 ? 0.5 : span > 1.2 ? 0.25 : 0.1;
-      ctx.textBaseline = "top";
-      for (let s = Math.ceil(t0 / step) * step; s <= t1 + 1e-6; s += step) {
-        const x = X(s);
-        ctx.strokeStyle = C.grid;
-        ctx.beginPath();
-        ctx.moveTo(x + 0.5, top);
-        ctx.lineTo(x + 0.5, H - bottom);
-        ctx.stroke();
-        ctx.fillStyle = C.axis;
-        const label = liveMode ? (s - t1).toFixed(1) : s.toFixed(step < 0.25 ? 1 : 2);
-        if (x < W - 70) ctx.fillText(label, x - 8, H - bottom + 4);
-      }
-      ctx.fillText("s", W - 16, H - bottom + 4);
-
-      // audio scopes
-      if (audio && audio.rec.t.length > 1) {
-        const r = audio.rec;
-        const n = r.t.length;
-        let i0 = 0;
-        while (i0 < n - 1 && r.t[i0] < t0) i0++;
-        const b = box.spec;
-        const xa = X(r.t[i0]), xb = X(r.t[n - 1]);
-        if (xb > xa) {
-          ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(audio.spec, i0, 0, n - i0, audio.spec.height, xa, b.y + 1, xb - xa, b.h - 2);
-        }
-        const wv = box.wave;
-        ctx.strokeStyle = C.wave;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
+      if (kind === "pitch" && audio && n > 1) {
         for (let i = i0; i < n; i++) {
-          const x = X(r.t[i]);
-          ctx.moveTo(x, wv.y + wv.h / 2 - r.hi[i] * wv.h * 0.9);
-          ctx.lineTo(x, wv.y + wv.h / 2 - r.lo[i] * wv.h * 0.9);
-        }
-        ctx.stroke();
-        const pb = box.pitch;
-        for (let i = i0; i < n; i++) {
-          if (!r.pitch[i]) continue;
-          const x = X(r.t[i]);
-          ctx.fillStyle = "rgba(79,182,242,0.18)";
-          ctx.fillRect(x - 1, pb.y + 1, 2.5, pb.h - 2);
+          if (!r!.pitch[i]) continue;
+          ctx.fillStyle = "rgba(79,182,242,0.13)";
+          ctx.fillRect(X(r!.t[i]) - 1, T, 2.5, ph);
         }
         ctx.strokeStyle = C.pitch;
         ctx.lineWidth = 2;
         ctx.beginPath();
         let pen = false;
         for (let i = i0; i < n; i++) {
-          const f = r.pitch[i];
+          const f = r!.pitch[i];
           if (!f) {
             pen = false;
             continue;
           }
-          const yy = pb.y + pb.h - ((Math.min(320, Math.max(70, f)) - 70) / 250) * pb.h;
-          if (pen) ctx.lineTo(X(r.t[i]), yy);
-          else ctx.moveTo(X(r.t[i]), yy);
+          const y = T + ph - ((Math.min(350, Math.max(70, f)) - 70) / 280) * ph;
+          if (pen) ctx.lineTo(X(r!.t[i]), y);
+          else ctx.moveTo(X(r!.t[i]), y);
           pen = true;
         }
         ctx.stroke();
       }
-
-      // articulator traces
-      const drawTrace = (tr: Trace, color: string, dashed: boolean) => {
-        for (const l of LANES) {
-          const b = box[l.key];
+      if (kind === "tip" || kind === "body" || kind === "jaw" || kind === "lips") {
+        const line = (tr: Trace, color: string, dashed: boolean) => {
           ctx.strokeStyle = color;
-          ctx.lineWidth = dashed ? 1.6 : 2.2;
-          ctx.setLineDash(dashed ? [5, 4] : []);
+          ctx.lineWidth = dashed ? 1.8 : 2.2;
+          ctx.setLineDash(dashed ? [6, 4] : []);
           ctx.beginPath();
           let pen = false;
           for (let i = 0; i < tr.t.length; i++) {
@@ -215,80 +203,88 @@ export function Scopes(props: {
               pen = false;
               continue;
             }
-            const yy = b.y + b.h - 3 - tr.v[l.key][i] * (b.h - 6);
-            if (pen) ctx.lineTo(X(t), yy);
-            else ctx.moveTo(X(t), yy);
+            const y = T + ph - 4 - tr.v[kind][i] * (ph - 8);
+            if (pen) ctx.lineTo(X(t), y);
+            else ctx.moveTo(X(t), y);
             pen = true;
           }
           ctx.stroke();
           ctx.setLineDash([]);
+        };
+        if (p.live) {
+          const fr = p.live.articFrames.filter((x) => x.t >= t0 - 0.1);
+          if (fr.length) line(traceOf(fr), C.you, false);
+        } else {
+          if (p.target) line(p.target.trace, C.target, !!p.you);
+          if (p.you) line(p.you.trace, C.you, false);
         }
-      };
-      if (liveMode) {
-        const fr = p.live!.articFrames;
-        if (fr.length) drawTrace(traceOf(fr.filter((x) => x.t >= t0 - 0.1)), C.you, false);
-      } else {
-        if (p.target) drawTrace(p.target.trace, C.target, !!p.you);
-        if (p.you) drawTrace(p.you.trace, C.you, false);
       }
-      for (const l of LANES) {
-        const b = box[l.key];
-        ctx.fillStyle = "#3d6578";
-        ctx.font = "9px ui-monospace, Consolas, monospace";
-        ctx.textBaseline = "top";
-        ctx.fillText(l.hi, L + pw - 34, b.y + 2);
-        ctx.textBaseline = "bottom";
-        ctx.fillText(l.lo, L + pw - 34, b.y + b.h - 1);
-      }
-
-      // phone lane
-      const pl = box.phones;
-      const lane = (ph: PhoneBox[], yy: number, h: number, color: string, k0 = -1) => {
-        ph.forEach((q, k) => {
-          if (q.end < t0 || q.start > t1) return;
-          const xa = Math.max(L, X(q.start)), xb = Math.min(L + pw, X(Math.max(q.end, q.start + 0.04)));
-          const bad = q.status && q.status !== "good";
-          ctx.fillStyle = bad ? "rgba(255,93,64,0.22)" : "rgba(255,255,255,0.04)";
-          ctx.fillRect(xa, yy, xb - xa, h);
-          ctx.strokeStyle = k === k0 ? C.cursor : bad ? C.bad : color;
-          ctx.lineWidth = k === k0 ? 2 : 1;
-          ctx.strokeRect(xa + 0.5, yy + 0.5, xb - xa - 1, h - 1);
-          ctx.fillStyle = bad ? C.bad : color;
-          ctx.font = "13px ui-monospace, 'JetBrains Mono', Consolas, monospace";
-          ctx.textBaseline = "middle";
-          ctx.textAlign = "center";
-          ctx.fillText(q.p, (xa + xb) / 2, yy + h / 2, xb - xa);
-          ctx.textAlign = "left";
-        });
-      };
-      if (liveMode) lane(p.live!.phones, pl.y + 2, pl.h - 4, C.you);
-      else {
-        if (p.target) lane(p.target.phones, pl.y + 2, (pl.h - 6) / 2, C.target, p.selected ?? -1);
-        if (p.you) lane(p.you.phones, pl.y + pl.h / 2 + 1, (pl.h - 6) / 2, C.you, p.selected ?? -1);
-      }
-
-      // cursor
-      const c = liveMode ? p.live!.time : p.cursor?.() ?? null;
-      if (c != null && c >= t0 && c <= t1) {
-        const x = X(c);
-        ctx.strokeStyle = C.cursor;
-        ctx.globalAlpha = 0.7;
-        ctx.lineWidth = 1;
+      // vertical grid
+      const span = t1 - t0;
+      const maxTicks = Math.max(2, Math.floor(pw / 46));
+      const step = [0.05, 0.1, 0.25, 0.5, 1, 2].find((s) => span / s <= maxTicks) ?? 2;
+      ctx.strokeStyle = C.grid;
+      ctx.lineWidth = 1;
+      for (let s = Math.ceil(t0 / step) * step; s <= t1 + 1e-6; s += step) {
+        const x = Math.round(X(s)) + 0.5;
         ctx.beginPath();
-        ctx.moveTo(x + 0.5, top);
-        ctx.lineTo(x + 0.5, H - bottom);
+        ctx.moveTo(x, T);
+        ctx.lineTo(x, T + ph);
+        ctx.stroke();
+      }
+      // cursor
+      const c = p.live ? p.live.time : p.cursor?.() ?? null;
+      if (c != null && c >= t0 && c <= t1 && !p.live) {
+        ctx.strokeStyle = C.cursor;
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(X(c) + 0.5, T);
+        ctx.lineTo(X(c) + 0.5, T + ph);
         ctx.stroke();
         ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+      // frame + ticks (matplotlib style)
+      ctx.strokeStyle = C.frame;
+      ctx.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
+      ctx.fillStyle = C.tick;
+      ctx.font = FONT;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "center";
+      for (let s = Math.ceil(t0 / step) * step; s <= t1 + 1e-6; s += step) {
+        const x = X(s);
+        ctx.fillRect(x, T + ph, 1, 4);
+        const label = win.live ? (Math.round((s - t1) / step) * step).toFixed(1) : s.toFixed(step < 0.1 ? 2 : step < 1 ? (step === 0.25 ? 2 : 1) : 0);
+        ctx.fillText(label === "-0.0" ? "0.0" : label, x, T + ph + 6);
+      }
+      ctx.fillText("seconds", L + pw / 2, T + ph + 20);
+      ctx.textAlign = "left";
+      // y label
+      const yl = kind === "spec" ? "Hz" : kind === "pitch" ? "Hz" : kind === "wave" ? "" : LANES.find((l) => l.key === kind);
+      ctx.save();
+      ctx.translate(14, T + ph / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#9fb0c0";
+      ctx.fillText(typeof yl === "string" ? (kind === "spec" ? "freq" : yl) : `${yl!.lo} → ${yl!.hi}`, 0, 0);
+      ctx.restore();
+      if (kind === "spec") {
+        ctx.fillStyle = "#9fb0c0";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        ctx.fillText("8k", L - 4, T);
+        ctx.textBaseline = "bottom";
+        ctx.fillText("0", L - 4, T + ph);
+        ctx.textAlign = "left";
       }
     };
     raf = requestAnimationFrame(draw);
     const click = (e: MouseEvent) => {
-      const p = propsRef.current;
+      const p = dataRef.current;
       if (p.live || !p.onSeek) return;
       const r = cv.getBoundingClientRect();
-      const L = 92, R = 10;
       const u = (e.clientX - r.left - L) / (r.width - L - R);
-      if (u >= 0 && u <= 1) p.onSeek(view.t0 + u * (view.t1 - view.t0));
+      if (u >= 0 && u <= 1) p.onSeek(win.t0 + u * (win.t1 - win.t0));
     };
     cv.addEventListener("click", click);
     return () => {
@@ -297,7 +293,12 @@ export function Scopes(props: {
     };
   }, []);
 
-  return <canvas ref={ref} className="ar-scopes-canvas" aria-label="Synchronised scopes: spectrogram, microphone, pitch, articulation, sounds" />;
+  return (
+    <figure className={`ar-panel ${props.className ?? ""}`}>
+      <figcaption>{props.title}</figcaption>
+      <canvas ref={ref} />
+    </figure>
+  );
 }
 
 /** piecewise-linear map from target time to your time, through matched sound midpoints */

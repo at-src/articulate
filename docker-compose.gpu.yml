@@ -6,6 +6,7 @@ services:
         TORCH_INDEX: https://download.pytorch.org/whl/cu124
     environment:
       PHONIX_DEVICE: cuda
+      PHONIX_WHISPER: large-v3-turbo
     deploy:
       resources:
         reservations:

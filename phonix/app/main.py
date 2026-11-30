@@ -36,7 +36,7 @@ def decode_audio(data: bytes, with_offset: bool = False):
     if len(y) > 1600:
         frame = 160
         e = np.sqrt(np.convolve(y ** 2, np.ones(frame) / frame, mode="same"))
-        thr = max(0.01, 0.08 * e.max())
+        thr = max(0.0015, 0.08 * e.max())
         idx = np.where(e > thr)[0]
         if len(idx):
             a, b = max(0, idx[0] - 960), min(len(y), idx[-1] + 960)

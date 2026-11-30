@@ -18,13 +18,18 @@ SR = 16000
 WINDOW_S = 1.6     # context the bidirectional models see
 EDGE_S = 0.04      # newest audio held back (little right context yet)
 MIN_STEP_S = 0.06  # process at most this often
-STT_STEP_S = 0.7   # live transcript refresh
-STT_WINDOW_S = 8.0
+STT_STEP_S = 1.0   # live transcript refresh (only when the browser cannot transcribe)
+STT_WINDOW_S = 6.0
 
 
 def _process(win: np.ndarray, lang: str):
     from .inversion import inverter
     from .recognize import model_for
+
+    # quiet microphones: normalise the window (models were trained on full-scale speech)
+    pk = float(np.abs(win).max()) if len(win) else 0.0
+    if pk > 0.002:
+        win = win * (0.9 / pk)
 
     ema = inverter()(win)
     frames = mapping.ema_to_artic(ema)
@@ -37,6 +42,9 @@ def _process(win: np.ndarray, lang: str):
 def _transcribe(audio: np.ndarray, lang: str) -> str:
     from .main import whisper
 
+    pk = float(np.abs(audio).max())
+    if pk > 0.002:
+        audio = audio * (0.9 / pk)
     segs, _ = whisper().transcribe(audio, language=(lang.split("-")[0] or None), beam_size=1, vad_filter=False, condition_on_previous_text=False)
     return " ".join(s.text for s in segs).strip()
 
@@ -46,6 +54,7 @@ async def live(ws: WebSocket):
     lang = ws.query_params.get("lang", "en-us")
     buf = np.zeros(0, dtype=np.float32)
     stt_busy = False
+    stt_on = True
     last_stt = 0.0
     total = 0          # samples received since start
     sent_until = 0.0   # seconds of audio whose frames were sent
@@ -92,7 +101,7 @@ async def live(ws: WebSocket):
         nonlocal stt_busy
         try:
             audio = buf[-int(STT_WINDOW_S * SR):].copy()
-            if len(audio) < int(0.4 * SR) or float(np.abs(audio).max()) < 0.01:
+            if len(audio) < int(0.4 * SR) or float(np.abs(audio).max()) < 0.002:
                 return
             text = await loop.run_in_executor(None, _transcribe, audio, lang)
             await ws.send_text(json.dumps({"text": text, "t": round(total / SR, 3)}))
@@ -116,12 +125,14 @@ async def live(ws: WebSocket):
                 cmd = json.loads(msg["text"])
                 if cmd.get("lang"):
                     lang = cmd["lang"]
+                if cmd.get("stt") is False:
+                    stt_on = False
             now = total / SR
             if not busy and now - last_run >= MIN_STEP_S:
                 busy = True
                 last_run = now
                 asyncio.create_task(update())
-            if not stt_busy and now - last_stt >= STT_STEP_S:
+            if stt_on and not stt_busy and now - last_stt >= STT_STEP_S:
                 stt_busy = True
                 last_stt = now
                 asyncio.create_task(stt())

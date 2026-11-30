@@ -49,6 +49,13 @@ export class LiveSource implements HeadSource {
   private lastTick = 0;
   level = 0;
   transcript = "";
+  /** set when the browser's own speech recognition provides the transcript */
+  browserText = false;
+  /** the browser recognises speech itself: tell the server to skip its own transcription */
+  useBrowserText(): void {
+    this.browserText = true;
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ stt: false }));
+  }
   onUpdate: (() => void) | null = null;
   private analyser: AnalyserNode | null = null;
   private td: Float32Array<ArrayBuffer> | null = null;
@@ -102,7 +109,7 @@ export class LiveSource implements HeadSource {
     this.ws = ws;
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data as string) as { frames?: [number, ArticFrame][]; phones?: PhoneMark[]; rms?: number; text?: string };
-      if (m.text !== undefined) this.transcript = m.text;
+      if (m.text !== undefined && !this.browserText) this.transcript = m.text;
       for (const [t, f] of m.frames ?? []) this.frames.push({ t, f });
       if (this.frames.length > 3000) this.frames.splice(0, this.frames.length - 3000);
       this.phones.push(...(m.phones ?? []));
