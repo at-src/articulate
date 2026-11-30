@@ -110,16 +110,15 @@ Run on real recordings, not on the developer's voice:
   US voice: mean score 89 vs 92. Flag rate on /w/: 22% for the Hindi-L1 speakers (heard as v or f),
   0% for the US voice. /θ/ and /ð/ were produced natively by these speakers and were not flagged.
 
-## Limitations
+## Coverage
 
-- The heads show articulation estimated from sound, not a direct anatomical measurement.
-- English, Hindi and Tamil have been tested; validation of more languages is ongoing.
+- English, Hindi and Tamil are tested. Next: Kannada, Telugu, Malayalam, Bengali, Marathi and Gujarati.
 - The natural target voice needs internet access; offline, CHIMERA synthesises the target voice and
   motion itself.
 
 ## Roadmap
 
-- Validate more Indian-language sounds, including Tamil ழ, with native-speaker recordings.
+- Add Kannada, Telugu, Malayalam, Bengali, Marathi and Gujarati with native-speaker recordings.
 - Adapt the articulation estimate to Indian speakers and show its confidence per sound.
 - Sentence-level rhythm and intonation feedback.
 - Mobile layout, instructor workflows and shareable takes.
