@@ -9,7 +9,7 @@ import time
 import uuid
 
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket
 from fastapi.responses import FileResponse
 
 from . import chimera, g2p, mapping
@@ -74,6 +74,8 @@ def warm():
             m = model_for(lang)
             m.align(m.logprobs(y), m.tokenize("tɑ"))
         inverter()(y)
+        _state["loading"] = "speech-to-text"
+        whisper()
         _state["ready"] = True
         _state["loading"] = ""
     except Exception as ex:  # surfaced on /api/health
@@ -83,6 +85,13 @@ def warm():
 @app.on_event("startup")
 def _startup():
     threading.Thread(target=warm, daemon=True).start()
+
+
+@app.websocket("/api/live")
+async def live_ws(ws: WebSocket):
+    from .live import live
+
+    await live(ws)
 
 
 @app.get("/api/health")
@@ -212,16 +221,21 @@ _whisper = None
 _wlock = threading.Lock()
 
 
-@app.post("/api/transcribe")
-async def transcribe(audio: UploadFile = File(...), lang: str = Form("")):
-    """Spoken request -> text (to pick the word to practise by voice)."""
+def whisper():
+    """faster-whisper, loaded once (thread-safe to call; transcription itself is serialised)."""
     global _whisper
-    y = decode_audio(await audio.read())
     with _wlock:
         if _whisper is None:
             from faster_whisper import WhisperModel
 
             _whisper = WhisperModel(WHISPER_MODEL, device="cuda" if DEVICE == "cuda" else "cpu", compute_type="float16" if DEVICE == "cuda" else "int8")
-        segs, info = _whisper.transcribe(y, language=(lang.split("-")[0] or None), beam_size=1, vad_filter=False)
-        text = " ".join(s.text for s in segs).strip()
+        return _whisper
+
+
+@app.post("/api/transcribe")
+async def transcribe(audio: UploadFile = File(...), lang: str = Form("")):
+    """Spoken request -> text (to pick the word to practise by voice)."""
+    y = decode_audio(await audio.read())
+    segs, info = whisper().transcribe(y, language=(lang.split("-")[0] or None), beam_size=1, vad_filter=False)
+    text = " ".join(s.text for s in segs).strip()
     return {"text": text, "lang": info.language}

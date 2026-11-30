@@ -15,7 +15,20 @@ export interface PhoneMark {
   status?: "good" | "close" | "off";
 }
 
-export class Clip {
+/** what a head reads every frame: a recorded clip or the live microphone */
+export interface HeadSource {
+  readonly body: { female: number; child: number };
+  readonly sampleRate: number;
+  epoch: number;
+  artic(): HumanArtic;
+  tele(): TelemetryMessage | null;
+  phoneAt(t?: number): PhoneMark | null;
+}
+
+/** heads are silent unless the user turns sound on */
+export const sound = { on: false };
+
+export class Clip implements HeadSource {
   readonly audio: HTMLAudioElement;
   epoch = 0;
   private frames: ArticFrame[] | null = null;
@@ -74,6 +87,7 @@ export class Clip {
 
   async play(rate = 1): Promise<void> {
     this.audio.playbackRate = rate;
+    this.audio.muted = !sound.on;
     if (this.audio.ended || this.time >= this.duration - 0.02) this.seek(0);
     await this.audio.play();
   }
