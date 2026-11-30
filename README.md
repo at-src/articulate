@@ -2,16 +2,19 @@
 
 **See your voice from the inside.**
 
-Articulate is a voice-first pronunciation tool. You speak a word, and two see-through 3D vocal tracts
-appear side by side: on the left, your tongue, jaw and lips as estimated from your audio; on the
-right, the target pronunciation. Articulate finds the sound that went wrong, freezes both heads on
-it, and tells you in English or Hindi what to change physically: where the tongue tip goes, whether
-the air should stop or hiss, whether to add a puff of breath. You try again, and the score moves
-only if the sound you produce actually changes.
+Articulate is a voice-first pronunciation tool. You press Speak and say a sentence. A see-through
+3D vocal tract on the left moves live with your voice. When you stop, the head on the right lights
+up, says the same sentence in a natural voice and shows how each sound is made. Your take is then
+scored sound by sound, and the sound that went wrong is explained in English or Hindi: where the
+tongue tip goes, whether the air should stop or hiss, whether to add a puff of breath.
 
-It works in both directions: Indians learning English sounds (th, v/w), learners of Hindi and other
-Indian languages (dental त vs retroflex ट, aspirated थ, Tamil ழ), and anyone learning to say an
-Indian name the way it is said.
+It works in both directions: Indians learning English sounds (th, v/w, s/z), learners of Hindi and
+other Indian languages (dental त vs retroflex ट, aspirated थ, Tamil ழ), and anyone learning to say
+an Indian name the way it is said.
+
+![English: "The house of the strong wind", score 96, /s/ heard as /z/](docs/screenshot-english.png)
+
+![Tamil sentence, score 82, tongue placement and airflow advice](docs/screenshot-tamil.png)
 
 ## Run it
 
@@ -32,19 +35,20 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
 
 All settings are optional; see `.env.example`.
 
-## The two modes
+## How to use it
 
-- **Practise a word.** Type a word or sentence in any supported language, or pick a preset
-  (English think, vest, three; Hindi टमाटर, ताला, ठंडा; Tamil தமிழ்; and the sentences
-  "I think this is the third thing", "तोता डाल पर बैठा है", "मेरा नाम राहुल है",
-  "வாழைப்பழம் நல்லது"). The right head shows how it is made. Press "Say it": your mouth moves live
-  on the left head. When you stop, every sound is scored and the wrong one is explained, in English
-  or Hindi. A native recording can be uploaded as the target instead.
-- **Free talk.** Say anything. The left head, the spectrogram, the recognised sounds and the
-  transcript follow your voice live.
+Press **Speak** and say a word or sentence in English, Hindi, Tamil or another supported language.
+While you speak, the left head lights up and your tongue, jaw and lips move live with your voice,
+with the sounds and words you said shown above it. When you stop, the right head lights up, plays
+the sentence in a natural voice and shows how each sound is made, turning slightly so the 3D shape
+is visible. Every sound in your take is then scored, and the wrong one is explained in English or
+Hindi.
 
-Every comparison can be replayed at 1×, ½× or ¼× speed, and clicking a sound in the phone strip
-freezes both heads on that sound.
+An optional text box takes the sentence as text instead. Speaking is preferred: Articulate analyses
+how you actually make each sound, while typing only shows how it should be made.
+
+Every take can be replayed at 1×, ½× or ¼× speed, and clicking a sound in the phone strip freezes
+both heads on that sound.
 
 ## How it works
 
@@ -67,11 +71,13 @@ phonix (FastAPI, Python)
   │     (HuBERT-large features → BiGRU → tongue tip/body/dorsum, lips, jaw at 100 Hz;
   │      Wu et al., "Speaker-Independent Acoustic-to-Articulatory Speech Inversion", ICASSP 2023)
   ├─ mapping to CHIMERA's anatomy: a linear map learned by self-calibration (below)
-  ├─ target articulation: CHIMERA CLI renders the target IPA with audio and telemetry
+  ├─ target voice: edge-tts neural voice (hi-IN, ta-IN, en-US and others) says the sentence;
+  │     wav2vec2 forced alignment times each sound, and the right head plays CHIMERA's posture
+  │     for it in step with the audio (offline fallback: CHIMERA renders audio and motion itself)
   ├─ feedback: generated from the phonetic features of the target and the heard phone
   │     (place, manner, voicing, aspiration; vowel height, backness, rounding), in English and Hindi
   ├─ live sounds: the phone model on the last second of audio every 50 ms (WebSocket /api/live)
-  └─ transcript fallback: faster-whisper
+  └─ transcript fallback: faster-whisper (small on CPU, large-v3-turbo on GPU)
   ▼
 web (CHIMERA fork: Rust → WebAssembly physical vocal-tract model + three.js heads)
 ```
@@ -127,13 +133,29 @@ Run on real recordings, not on the developer's voice:
 | facebook/hubert-large-ll60k | inversion features | Apache-2.0 |
 | facebook/wav2vec2-lv-60-espeak-cv-ft | IPA phone recognition | Apache-2.0 |
 | xnpx/wav2vec2-large-xlsr-ipa-phonemes | Hindi IPA phone recognition | Apache-2.0 |
-| faster-whisper (OpenAI Whisper small) | spoken word requests | MIT |
+| faster-whisper (OpenAI Whisper) | transcript fallback | MIT |
+| edge-tts | natural target voice | LGPL-3.0 |
 | espeak-ng | text → IPA | GPL-3.0 (called as a program) |
+
+## Credits
+
+Articulate is built on [CHIMERA](https://github.com/jamesondh/chimera-vocal-synth) by Jameson Hodge,
+an open-source physical vocal-tract synthesiser. Its articulatory model, WebAssembly synth and 3D
+anatomy views are the foundation of both heads. This repository contains a fork of it in `web/`,
+extended with dental t̪, d̪ and n̪ and the Articulate page. Thanks also to the authors of the
+articulatory inversion model (Wu et al.), the wav2vec2 IPA phone models, Whisper, eSpeak NG and
+edge-tts, and to the L2-ARCTIC, IndicTTS and Lingua Libre recordings used for evaluation.
 
 ## Repository
 
 ```
 web/       CHIMERA fork + the Articulate page (web/src/articulate/)
-phonix/    speech service (FastAPI): recognition, alignment, inversion, feedback, CHIMERA renders
+phonix/    speech service (FastAPI): recognition, alignment, inversion, target voice, feedback
+docs/      screenshots
 docker-compose.yml, docker-compose.gpu.yml, .env.example
 ```
+
+## License
+
+MIT, see `LICENSE`. CHIMERA is MIT licensed (`web/LICENSE`); third-party models and tools keep
+their own licences, listed above.
