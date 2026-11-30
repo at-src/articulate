@@ -242,3 +242,13 @@
 .setu .ar-say form { flex: 1; }
 .setu .ar-hint { margin-top: 0; max-width: 420px; }
 .setu .ar-foot { font-size: 10px; padding: 0; }
+
+.setu .ar-target-phones { display: none !important; }
+.setu .ar-controls { min-width: 0; max-width: 100%; }
+html, body { overflow: hidden; }
+
+
+.setu .ar-cams { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.setu .ar-cam { min-width: 0; }
+.setu .ar-cam figcaption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
