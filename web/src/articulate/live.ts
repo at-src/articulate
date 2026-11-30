@@ -296,7 +296,8 @@ export class LiveSource implements HeadSource {
   }
   /** the sound being made right now: the browser's own reading, instantly */
   phoneAt(): PhoneMark | null {
-    if (this.heard.label && this.localMark) return this.localMark;
+    // held for a moment through closures (t, k, p), so the readout does not blink out mid-word
+    if (this.localMark && (this.heard.label || this.now - this.localMark.end < 0.35)) return this.localMark;
     return null;
   }
 }

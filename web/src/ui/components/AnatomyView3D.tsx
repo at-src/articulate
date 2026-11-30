@@ -140,8 +140,10 @@ export function AnatomyView3D(props: { slots?: SlotsFn; info?: InfoFn; showForma
     /** where the camera rests: the face turn, or (pose "side") close on the mouth from the side */
     const rest = (p: { home: THREE.Vector3; side: THREE.Vector3; target: THREE.Vector3 }) => {
       if (feedRef.current?.pose !== "side") return { pos: p.home, target: p.target };
-      const tgt = p.target.clone().add(new THREE.Vector3(2.2 * (feedRef.current?.facing ?? 1), -2.2, 0));
-      const pos = tgt.clone().add(p.side.clone().sub(p.target).multiplyScalar(0.62));
+      // the mirrored head (facing -1) sits further toward the frame edge: aim at its centre and stand a little further back
+      const fc = feedRef.current?.facing ?? 1;
+      const tgt = p.target.clone().add(new THREE.Vector3(fc === 1 ? 2.2 : 0, -2.2, 0));
+      const pos = tgt.clone().add(p.side.clone().sub(p.target).multiplyScalar(fc === 1 ? 0.62 : 0.7));
       return { pos, target: tgt };
     };
     const home = () => {

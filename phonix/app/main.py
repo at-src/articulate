@@ -240,7 +240,7 @@ async def attempt(audio: UploadFile = File(...), lang: str = Form("en-us"), toke
         if lang.startswith("hi") and a["target"] in HI_CORONAL and a["heard"] in HI_ALVEOLAR:
             a["heard"] = HI_ALVEOLAR[a["heard"]]
         ok = same(a["heard"], a["target"], strict_set=set(toks)) or (a["heard"] is None and a["p_target"] >= 0.5) \
-            or (a["heard"] in TOLERATE.get(a["target"], ()) and a["p_target"] >= 0.02)
+            or (a["heard"] in TOLERATE.get(a["target"], ()) and (a["p_target"] >= 0.02 or a["target"] in ("h", "ɦ")))
         a["status"] = "good" if ok else ("close" if a["p_target"] >= 0.35 else "off")
         a["index"] = i
         a["target_desc"] = describe(canon(a["target"]))

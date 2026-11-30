@@ -585,7 +585,12 @@ export function ArticulatePage() {
 
 function LiveWords(props: { live: LiveSource }) {
   useFrame();
-  return <>{props.live.transcript || "…"}</>;
+  // words when the recogniser has them; until then the sounds heard so far, so there is always output
+  const L = props.live;
+  if (L.transcript) return <>{L.transcript}</>;
+  const sounds = L.phones.slice(-14).map((p) => p.p).join(" ");
+  const now = L.phoneAt()?.p;
+  return <>{sounds ? `/${sounds}${now ? " " + now : ""}/` : now ? `/${now}/` : "listening…"}</>;
 }
 function LiveClock(props: { live: LiveSource }) {
   useFrame();
