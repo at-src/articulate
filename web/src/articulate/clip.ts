@@ -26,7 +26,7 @@ export interface HeadSource {
 }
 
 /** heads are silent unless the user turns sound on */
-export const sound = { on: false };
+export const sound = { on: true };
 
 export class Clip implements HeadSource {
   readonly audio: HTMLAudioElement;

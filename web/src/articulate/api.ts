@@ -36,7 +36,7 @@ export interface Target {
   lang: string;
   ipa: string;
   tokens: string[];
-  source: "chimera" | "reference";
+  source: "chimera" | "reference" | "voice";
   phones: { p: string; desc: string }[];
   render?: Render;
   render_error?: string;
@@ -131,4 +131,23 @@ export function transcribe(audio: Blob, lang: string): Promise<{ text: string; l
   f.set("audio", audio, "say.webm");
   f.set("lang", lang);
   return post("transcribe", f);
+}
+
+export interface VoiceTarget extends Target {
+  audio?: string;
+  marks?: { p: string; start: number; end: number }[];
+  duration?: number;
+}
+export function voiceTarget(text: string, lang: string): Promise<VoiceTarget> {
+  const f = new FormData();
+  f.append("text", text);
+  f.append("lang", lang);
+  return post("voice_target", f);
+}
+export function sendSpeak(audio: Blob, lang: string, text: string): Promise<{ target: VoiceTarget; you: Analysis }> {
+  const f = new FormData();
+  f.append("audio", audio, "take.webm");
+  f.append("lang", lang);
+  f.append("text", text);
+  return post("speak", f);
 }

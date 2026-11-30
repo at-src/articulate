@@ -152,7 +152,7 @@ def media(name: str):
     path = os.path.join(CACHE_DIR, name)
     if not os.path.exists(path):
         raise HTTPException(404)
-    mt = {"wav": "audio/wav", "tele": "application/octet-stream", "json": "application/json"}.get(name.rsplit(".", 1)[-1], "application/octet-stream")
+    mt = {"wav": "audio/wav", "mp3": "audio/mpeg", "tele": "application/octet-stream", "json": "application/json"}.get(name.rsplit(".", 1)[-1], "application/octet-stream")
     return FileResponse(path, media_type=mt)
 
 
@@ -229,6 +229,10 @@ async def attempt(audio: UploadFile = File(...), lang: str = Form("en-us"), toke
     _need_ready()
     toks = [t for t in tokens.split(" ") if t]
     y, off = decode_audio(await audio.read(), True)
+    return _attempt(y, off, lang, toks)
+
+
+def _attempt(y: np.ndarray, off: float, lang: str, toks: list[str]) -> dict:
     r = _analyse(y, lang, toks)
     r["offset"] = off
     issues = []
@@ -285,3 +289,90 @@ async def transcribe(audio: UploadFile = File(...), lang: str = Form("")):
     segs, info = whisper().transcribe(y, language=(lang.split("-")[0] or None), beam_size=1, vad_filter=False)
     text = " ".join(s.text for s in segs).strip()
     return {"text": text, "lang": info.language}
+
+
+# ---------------------------------------------------------------- speak: your take -> how it should sound
+VOICES = {"hi": "hi-IN-SwaraNeural", "ta": "ta-IN-PallaviNeural", "te": "te-IN-ShrutiNeural", "bn": "bn-IN-TanishaaNeural",
+          "mr": "mr-IN-AarohiNeural", "fr": "fr-FR-DeniseNeural", "en": "en-US-AriaNeural"}
+
+
+def _tts(text: str, lang: str) -> str | None:
+    """A natural voice saying `text` (edge-tts, no key). Returns the cached mp3 name, or None when offline."""
+    name = "s_" + hashlib.sha1(f"{lang}|{text}".encode()).hexdigest()[:16] + ".mp3"
+    path = os.path.join(CACHE_DIR, name)
+    if os.path.exists(path) and os.path.getsize(path) > 1000:
+        return name
+    try:
+        import asyncio
+
+        import edge_tts
+
+        voice = VOICES.get(lang.split("-")[0], VOICES["en"])
+
+        async def go():
+            await edge_tts.Communicate(text, voice, rate="-10%").save(path)
+
+        asyncio.run(go())
+        return name if os.path.getsize(path) > 1000 else None
+    except Exception:
+        return None
+
+
+def _model_target(text: str, lang: str) -> dict:
+    """The target for `text`: its sounds, and a natural voice saying it with each sound timed (forced
+    alignment of the target sounds on that voice). Falls back to the vocal-tract render offline."""
+    from .recognize import model_for
+
+    t_ipa = g2p.to_ipa(text, lang)
+    m = model_for(lang)
+    tokens = m.tokenize(g2p.strip_marks(t_ipa))
+    out = {"text": text, "lang": lang, "ipa": t_ipa, "tokens": tokens, "phones": [{"p": t, "desc": describe(t)} for t in tokens]}
+    name = _tts(text, lang)
+    if name:
+        y = decode_audio(open(os.path.join(CACHE_DIR, name), "rb").read())
+        lead = 0.0
+        # decode_audio trims silence; find how much it cut from the start so marks match the mp3
+        full = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", os.path.join(CACHE_DIR, name), "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"], capture_output=True).stdout
+        z = np.frombuffer(full, dtype=np.float32)
+        if len(z) > len(y):
+            e = np.abs(z)
+            idx = np.where(e > 0.02 * e.max())[0]
+            lead = max(0.0, idx[0] / 16000 - 0.06) if len(idx) else 0.0
+        lp = m.logprobs(y)
+        al = m.align(lp, tokens)
+        out.update({"source": "voice", "audio": f"/api/media/{name}",
+                    "marks": [{"p": a["target"], "start": round(a["start"] + lead, 3), "end": round(a["end"] + lead, 3)} for a in al],
+                    "duration": len(z) / 16000})
+    elif chimera.available():
+        out["source"] = "chimera"
+        out["render"] = chimera.render(g2p.strip_marks(t_ipa).replace(" ", " / "), "male", 1.0)
+    return out
+
+
+@app.post("/api/voice_target")
+def voice_target(text: str = Form(...), lang: str = Form("en-us")):
+    """A typed phrase -> how it should sound (natural voice) and be made (sounds, timed)."""
+    _need_ready()
+    text = text.strip()[:120]
+    if not text:
+        raise HTTPException(400, "text required")
+    return _model_target(text, lang)
+
+
+@app.post("/api/speak")
+async def speak(audio: UploadFile = File(...), lang: str = Form("en-us"), text: str = Form("")):
+    """Say anything: what you said (transcript), how it should sound and be made, and your take scored
+    against it sound by sound."""
+    _need_ready()
+    data = await audio.read()
+    y, off = decode_audio(data, True)
+    text = text.strip()
+    if not text:
+        segs, _ = whisper().transcribe(y, language=(lang.split("-")[0] or None), beam_size=5, vad_filter=False, condition_on_previous_text=False)
+        text = " ".join(s.text for s in segs).strip()
+    text = text.strip(" .,!?।\"'“”")[:120]
+    if not text:
+        raise HTTPException(422, "I did not catch any words. Try again, a little louder.")
+    tgt = _model_target(text, lang)
+    you = _attempt(y, off, lang, tgt["tokens"])
+    return {"target": tgt, "you": you}

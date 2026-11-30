@@ -41,20 +41,6 @@ const LANGS: { id: string; label: string }[] = [
   { id: "mr", label: "मराठी Marathi" },
   { id: "fr", label: "Français" },
 ];
-const PRESETS: { text: string; lang: string; note: string }[] = [
-  { text: "think", lang: "en-us", note: "th, not t" },
-  { text: "vest", lang: "en-us", note: "v, not w" },
-  { text: "three", lang: "en-us", note: "th + r" },
-  { text: "टमाटर", lang: "hi", note: "curled ट" },
-  { text: "ताला", lang: "hi", note: "dental त" },
-  { text: "ठंडा", lang: "hi", note: "breathy ठ" },
-  { text: "दाल", lang: "hi", note: "the name Rahul" },
-  { text: "தமிழ்", lang: "ta", note: "Tamil ழ" },
-  { text: "I think this is the third thing", lang: "en-us", note: "sentence · th" },
-  { text: "तोता डाल पर बैठा है", lang: "hi", note: "sentence · त ड ठ" },
-  { text: "मेरा नाम राहुल है", lang: "hi", note: "sentence" },
-  { text: "வாழைப்பழம் நல்லது", lang: "ta", note: "sentence · ழ" },
-];
 
 const REST = { jaw: 0.5, tbX: 4.6, tbY: 7.2, ttX: 6.6, ttY: 8.6, ttCurl: 0, root: 0, lipAp: 0.15, lipProt: 0, lipWidth: 0.5, labiodental: 0, velum: 0, larynx: 0, epilarynx: 0, ventricular: 0, lateral: 0, dorsum: 0 };
 const IDLE: HeadSource = { body: { female: 0, child: 0 }, sampleRate: 48000, epoch: 0, artic: () => REST as never, tele: () => null, phoneAt: () => null };
@@ -107,12 +93,12 @@ function useFrame() {
 }
 
 // ---------------------------------------------------------------- one head
-function Head(props: { src: HeadSource; title: string; sub: string; color: string; facing: 1 | -1; badge?: string; note?: string }) {
+function Head(props: { src: HeadSource; title: string; sub: string; color: string; facing: 1 | -1; badge?: string; note?: string; turn?: () => number }) {
   const { src } = props;
   const feed = useMemo<HeadFeed>(() => {
     const model = getModel(src.body, src.sampleRate);
-    return { model, view: VIEW, maxDpr: 1.5, facing: props.facing, pose: "side", turn: turnAngle, frame: () => ({ tele: src.tele(), artic: src.artic(), epoch: src.epoch }) };
-  }, [src, props.facing]);
+    return { model, view: VIEW, maxDpr: 1.5, facing: props.facing, pose: "side", turn: props.turn, frame: () => ({ tele: src.tele(), artic: src.artic(), epoch: src.epoch }) };
+  }, [src, props.facing, props.turn]);
   const overlay = useMemo(
     () =>
       mouthWords(() => {
@@ -151,7 +137,8 @@ export function ArticulatePage() {
   const [you, setYou] = useState<api.Analysis | null>(null);
   const [youClip, setYouClip] = useState<Clip | null>(null);
   const [liveSrc, setLiveSrc] = useState<LiveSource | null>(null);
-  const [soundOn, setSoundOn] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [targetLit, setTargetLit] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [speed, setSpeed] = useState(1);
@@ -160,7 +147,7 @@ export function ArticulatePage() {
   const [health, setHealth] = useState<api.Health | null>(null);
   const [lastLive, setLastLive] = useState<LiveSource | null>(null);
   const mic = useRecorder();
-  const recFor = useRef<"word" | "attempt" | "reference" | "free" | null>(null);
+  const recFor = useRef<"word" | "attempt" | "reference" | "free" | "speak" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // warm up audio on the first interaction (browsers only allow it after a gesture)
@@ -205,6 +192,38 @@ export function ArticulatePage() {
     setSelected(null);
   };
 
+  const useVoiceTarget = async (t: api.VoiceTarget): Promise<Clip | null> => {
+    await loadPostures();
+    if (t.source === "voice" && t.audio && t.marks && t.duration) {
+      const frames = simulate(t.marks, t.duration);
+      const tt: api.Target = { ...t, artic: { rate: 100, frames }, detected: t.marks.map((m) => ({ ...m, conf: 1 })) as never };
+      setTarget(tt);
+      const c = Clip.fromFrames(t.audio, frames, 100, t.marks);
+      setTargetClip(c);
+      return c;
+    }
+    setTarget(t);
+    if (t.render) {
+      const marks = t.render.marks;
+      const phones: PhoneMark[] = marks.map(([s0, p], i) => ({ p, start: s0, end: i + 1 < marks.length ? marks[i + 1][0] : s0 + 0.12 }));
+      const c = await Clip.fromTele(t.render.wav, t.render.tele, phones);
+      setTargetClip(c);
+      return c;
+    }
+    setTargetClip(null);
+    return null;
+  };
+
+  /** the right side lights up and shows how it should sound and be made, turning once */
+  const showTarget = async (c: Clip | null) => {
+    if (!c) return;
+    setTargetLit(true);
+    turnFrom = performance.now() + 300;
+    await new Promise((res) => setTimeout(res, 250));
+    await c.playThrough(1);
+    setTargetLit(false);
+  };
+
   const loadTarget = useCallback(async (text: string, l: string) => {
     setError("");
     setBusy("Preparing the target…");
@@ -212,17 +231,12 @@ export function ArticulatePage() {
     setHistory([]);
     setMode("practice");
     try {
-      const t = await api.getTarget(text, l);
-      setTarget(t);
+      const t = await api.voiceTarget(text, l);
       setWord(text);
       setLang(l);
-      if (t.render) {
-        const marks = t.render.marks;
-        const phones: PhoneMark[] = marks.map(([s, p], i) => ({ p, start: s, end: i + 1 < marks.length ? marks[i + 1][0] : s + 0.12 }));
-        const c = await Clip.fromTele(t.render.wav, t.render.tele, phones);
-        setTargetClip(c);
-        setTimeout(() => void c.play(0.5), 300);
-      } else setTargetClip(null);
+      const c = await useVoiceTarget(t);
+      setBusy("");
+      void showTarget(c);
     } catch (e) {
       setError(String((e as Error).message ?? e));
     } finally {
@@ -265,7 +279,7 @@ export function ArticulatePage() {
     setSelected(k);
   };
 
-  const record = async (what: "word" | "attempt" | "reference" | "free") => {
+  const record = async (what: "word" | "attempt" | "reference" | "free" | "speak") => {
     if (mic.recording) {
       mic.stop();
       return;
@@ -275,7 +289,7 @@ export function ArticulatePage() {
     targetClip?.pause();
     youClip?.pause();
     let live: LiveSource | null = null;
-    const goLive = what === "attempt" || what === "free";
+    const goLive = what === "attempt" || what === "free" || what === "speak";
     let blob: Blob;
     let heardText = "";
     let stopSR: (() => void) | null = null;
@@ -297,7 +311,6 @@ export function ArticulatePage() {
               setLiveSrc(live);
               setLastLive(live);
               void live.start(stream, lang).catch(() => setError("Live view unavailable; the analysis still runs when you stop."));
-              turnFrom = performance.now() + 1200;
               if (what === "attempt" && targetClip) {
                 targetClip.seek(0);
                 setTimeout(() => void targetClip.play(1), 250);
@@ -312,7 +325,26 @@ export function ArticulatePage() {
       return;
     }
     try {
-      if (what === "word") {
+      if (what === "speak") {
+        setBusy("Analysing…");
+        await new Promise((res) => setTimeout(res, 350));
+        const typed = word.trim();
+        const r = await api.sendSpeak(blob, lang, typed || heardText);
+        await loadPostures();
+        const y = r.you;
+        y.inv = y.artic;
+        y.artic = { rate: 100, frames: simulate(y.aligned.map((a) => ({ p: a.heard, start: a.start, end: a.end })), y.duration) };
+        setYou(y);
+        setYouClip(Clip.fromFrames(y.audio, y.artic.frames, y.artic.rate, y.aligned.map((a) => ({ p: a.heard ?? "·", start: a.start, end: a.end, status: a.status }))));
+        setLiveSrc(null);
+        setHistory((h) => [...h, y.score ?? 0]);
+        setSelected(null);
+        const c = await useVoiceTarget(r.target);
+        setBusy("");
+        await showTarget(c);
+        const first = y.issues?.[0];
+        if (first) setSelected(first.index);
+      } else if (what === "word") {
         setBusy("Understanding what you want to learn…");
         await new Promise((res) => setTimeout(res, 400));
         const raw = heardText || (await api.transcribe(blob, lang)).text;
@@ -369,7 +401,7 @@ export function ArticulatePage() {
   const score = you?.score;
   const youSrc: HeadSource = liveSrc ?? youClip ?? IDLE;
   const practice = mode === "practice";
-  const micLabel = recording ? "■  Stop" : !practice ? "●  Start talking" : !target ? "Choose a word first" : history.length ? "●  Try again" : "●  Say it";
+  const micLabel = recording ? "■  Stop" : "●  Speak";
   const off = you?.offset ?? 0;
 
   // ---- frozen timeline data (your take, and the target warped onto it)
@@ -449,7 +481,7 @@ export function ArticulatePage() {
     <div className="ar setu">
       <header className="ar-bar">
         <span className="ar-logo">Articulate</span>
-        <nav className="ar-modes" role="tablist">
+        <nav className="ar-modes" role="tablist" style={{ display: "none" }}>
           <button role="tab" aria-selected={practice} className={practice ? "on" : ""} onClick={() => { setMode("practice"); clearAttempt(); setLiveSrc(null); }}>Practise a word</button>
           <button role="tab" aria-selected={!practice} className={!practice ? "on" : ""} onClick={() => { setMode("free"); clearAttempt(); setLiveSrc(null); }}>Free talk</button>
         </nav>
@@ -468,21 +500,21 @@ export function ArticulatePage() {
 
       <main className="ar-grid">
         <div className={`ar-cams${practice ? "" : " solo"}`}>
-          <figure className="ar-panel ar-cam">
+          <figure className={`ar-panel ar-cam${liveSrc && recording ? " lit" : ""}`}>
             <figcaption>{liveSrc && recording ? "Your mouth · live" : youClip ? `Your mouth · replay of your take${score != null && practice ? ` · score ${score}` : ""}` : "Your mouth"}</figcaption>
             <Head src={youSrc} title="" sub="" color={V.amber} facing={1} badge={liveSrc && recording ? "● LIVE" : undefined} note={busy.startsWith("Analys") ? "Analysing your take…" : undefined} />
           </figure>
           {practice && (
-            <figure className="ar-panel ar-cam">
+            <figure className={`ar-panel ar-cam${targetLit ? " lit" : ""}`}>
               <figcaption>{target ? (target.source === "reference" ? "Target · native recording" : `How “${target.text}” is made`) : "How it is made"}</figcaption>
               {targetClip ? (
-                <Head src={targetClip} title="" sub="" color={V.green} facing={-1} />
+                <Head src={targetClip} title="" sub="" color={V.green} facing={-1} turn={turnAngle} />
               ) : (
                 <div className="ar-head ar-empty">
                   <ol className="ar-howto">
-                    <li><b>Choose</b> a word below, or say it</li>
-                    <li><b>Press ● Say it</b>: your mouth moves live</li>
-                    <li><b>Compare</b> sound by sound</li>
+                    <li><b>Press ● Speak</b> and say a sentence, in any language</li>
+                    <li><b>Watch</b> your mouth move live, on the left</li>
+                    <li><b>Stop</b>: this side shows how it should sound and be made, sound by sound</li>
                   </ol>
                 </div>
               )}
@@ -501,12 +533,12 @@ export function ArticulatePage() {
 
       <section className="ar-caption">
         <div className="ar-caption-top">
-          <span>{practice ? (target ? `prompt: ${target.source === "reference" ? "native recording" : target.text}  /${target.ipa.replace(/[ˈˌ]/g, "")}/` : "prompt: choose a word") : "free talk"}</span>
+          <span>{practice ? (target ? `prompt: ${target.source === "reference" ? "native recording" : target.text}  /${target.ipa.replace(/[ˈˌ]/g, "")}/` : "say anything, in any language") : "free talk"}</span>
           <span>{busy || error || (!ready ? `loading speech models: ${health?.loading || "connecting"}…` : liveSrc ? <LiveClock live={liveSrc} /> : "")}</span>
         </div>
         <div className="ar-caption-main">
           <span className="ar-transcript">
-            {liveSrc ? <LiveWords live={liveSrc} /> : sel ? `sound ${sel.index + 1}: /${sel.target}/ → you made /${sel.heard ?? "–"}/` : you ? (practice ? (you.issues?.length ? "click a red sound or the timeline to compare" : "every sound landed") : lastLive?.transcript ? `“${lastLive.transcript}”` : you.ipa ?? "") : "press ● and speak"}
+            {liveSrc ? <LiveWords live={liveSrc} /> : sel ? `sound ${sel.index + 1}: /${sel.target}/ → you made /${sel.heard ?? "–"}/` : you ? (practice ? (target ? `“${target.text}”${you.issues?.length ? "  ·  click a red sound to compare" : "  ·  every sound landed"}` : "every sound landed") : lastLive?.transcript ? `“${lastLive.transcript}”` : you.ipa ?? "") : "press ● Speak and say a sentence"}
             {liveSrc && <span className="ar-caret"> ◀</span>}
           </span>
           <Phon src={youSrc} />
@@ -523,23 +555,13 @@ export function ArticulatePage() {
         {practice ? (
           <div className="ar-pick">
             <div className="ar-say">
-              <button className={`ar-ask${recording && recFor.current === "word" ? " rec" : ""}`} disabled={!ready || !!busy || (recording && recFor.current !== "word")} onClick={() => void record("word")}>
-                {recording && recFor.current === "word" ? "■ done" : "🎙 say the word"}
-              </button>
               <form onSubmit={(e) => { e.preventDefault(); if (word.trim()) void loadTarget(word.trim(), lang); }}>
-                <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="or type a word, a name, a phrase" aria-label="Word to learn" />
+                <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="Optional: type what you want to say" aria-label="Phrase to practise" />
                 <button type="submit" disabled={!ready || !!busy || !word.trim()}>show me</button>
               </form>
-              <button className="ar-link" disabled={!ready || !!busy} onClick={() => fileRef.current?.click()}>⬆ native recording</button>
-              <input ref={fileRef} type="file" accept="audio/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void useReference(f); e.target.value = ""; }} />
+              <span className="ar-hint">Speaking is preferred: Articulate analyses how you actually make each sound. Typing only shows how it should be made.</span>
             </div>
             <div className="ar-presets">
-              {PRESETS.map((p) => (
-                <button key={p.text} className={target?.text === p.text ? "on" : ""} disabled={!ready || !!busy} onClick={() => void loadTarget(p.text, p.lang)}>
-                  <b>{p.text}</b>
-                  <small>{p.note}</small>
-                </button>
-              ))}
               {target && (
                 <span className="ar-target-phones">
                   {target.tokens.map((tk, k) => {
@@ -559,7 +581,7 @@ export function ArticulatePage() {
           <div className="ar-pick ar-dim">Say anything. Your mouth, the spectrogram and the sounds follow you live.</div>
         )}
         <div className="ar-dock">
-          <button className={`ar-big-mic${recording && recFor.current !== "word" ? " rec" : ""}`} disabled={!ready || !!busy || (practice && !target) || (recording && recFor.current === "word")} onClick={() => void record(practice ? "attempt" : "free")}>
+          <button className={`ar-big-mic${recording && recFor.current !== "word" ? " rec" : ""}`} disabled={!ready || !!busy || (recording && recFor.current === "word")} onClick={() => void record("speak")}>
             {micLabel}
           </button>
           <div className="ar-dock-side">

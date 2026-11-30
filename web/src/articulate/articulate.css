@@ -227,3 +227,18 @@
   animation: ar-pulse 1.2s ease-in-out infinite; pointer-events: none; }
 @keyframes ar-pulse { 50% { opacity: 0.55; } }
 .setu .ar-target-phones { flex-wrap: wrap; max-width: 520px; }
+
+.ar-cam { transition: box-shadow 0.25s, border-color 0.25s; }
+.ar-cam.lit { border-color: #3ddc84 !important; box-shadow: 0 0 0 2px #3ddc84, 0 0 28px rgba(61, 220, 132, 0.35); }
+.ar-cam.lit figcaption { color: #3ddc84; }
+.ar-hint { font-size: 12px; opacity: 0.7; margin-top: 6px; display: block; max-width: 640px; }
+.setu .ar-say { flex-direction: column; align-items: stretch; }
+
+/* fit one screen: nothing scrolls, the heads take what is left */
+.ar.setu { height: 100vh; min-height: 0; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box; }
+.setu .ar-grid { flex: 1 1 auto; height: auto; min-height: 0; grid-template-rows: minmax(0, 1fr) 128px; }
+.setu .ar-bar, .setu .ar-caption, .setu .ar-controls, .setu .ar-foot { flex: none; }
+.setu .ar-say { flex-direction: row; align-items: center; flex-wrap: nowrap; }
+.setu .ar-say form { flex: 1; }
+.setu .ar-hint { margin-top: 0; max-width: 420px; }
+.setu .ar-foot { font-size: 10px; padding: 0; }
