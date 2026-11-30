@@ -128,3 +128,51 @@
   .ar-settings { margin-left: 0; }
   .ar-step-body { min-width: 0; }
 }
+
+/* ---------- instrument layout ---------- */
+.ar { gap: 10px; padding: 12px 18px 10px; background: #05080b; }
+.ar-top { gap: 18px; }
+.ar-strip-title { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; font-size: 13px; color: #8fb4c6; text-align: center; letter-spacing: 0.02em; border-bottom: 1px solid #10202c; padding-bottom: 6px; }
+.ar-instrument { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; height: 58vh; min-height: 440px; }
+.ar-heads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+.ar-heads.solo { grid-template-columns: 1fr; }
+.ar-heads .ar-head { min-height: 0; border-radius: 12px; background: #000; }
+.ar-heads .ar-head-view { min-height: 0; }
+.ar-head header { padding: 7px 12px; }
+.ar-head-title { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; letter-spacing: 0.04em; }
+.ar-badge { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; font-size: 16px; }
+.ar-scopes { border: 1px solid #10202c; border-radius: 12px; background: #05090d; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.ar-scopes-canvas { flex: 1; width: 100%; min-height: 0; display: block; cursor: crosshair; }
+.ar-legend { display: flex; gap: 14px; padding: 4px 10px 6px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; border-top: 1px solid #10202c; }
+.ar-legend .you { color: var(--amber); }
+.ar-legend .target { color: var(--green); }
+.ar-legend .dim { color: #5f8ba0; margin-left: auto; }
+.ar-howto { margin: 0; padding-left: 22px; text-align: left; font-size: 15px; line-height: 2; opacity: 0.9; }
+.ar-howto b { color: var(--green); }
+
+.ar-readout { display: flex; align-items: center; gap: 16px; border: 1px solid #10202c; border-radius: 10px; padding: 8px 14px; background: #070c10; min-height: 40px; }
+.ar-transcript { font-size: 18px; color: var(--white); flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ar-caret { color: var(--amber); margin-left: 8px; animation: ar-blink 1s steps(2) infinite; }
+@keyframes ar-blink { 50% { opacity: 0; } }
+.ar-mono { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; font-size: 13px; color: #c99a4a; white-space: nowrap; }
+.ar-mono b { color: var(--amber); font-weight: 600; }
+
+.ar-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; }
+.ar-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ar-dock { display: flex; gap: 14px; align-items: center; justify-content: flex-end; }
+.ar-big-mic { min-width: 230px; font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; letter-spacing: 0.04em; }
+.ar-wordbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1px solid #10202c; border-radius: 10px; padding: 8px 14px; background: #070c10; }
+.ar-wordbar .ar-target-word { font-size: 24px; }
+.ar-wordbar .ar-target-ipa { font-family: ui-monospace, Consolas, monospace; color: var(--green); opacity: 0.9; }
+.ar-wordbar .ar-target-phones { display: flex; gap: 6px; flex-wrap: wrap; }
+.ar-coach { border-radius: 10px; padding: 10px 16px; }
+.ar-advice { font-size: 18px; margin: 6px 0; }
+.ar-foot { font-family: ui-monospace, Consolas, monospace; }
+@media (max-width: 1100px) {
+  .ar-instrument { grid-template-columns: 1fr; height: auto; }
+  .ar-heads { height: 46vh; }
+  .ar-scopes { height: 46vh; }
+  .ar-controls { grid-template-columns: 1fr; }
+  .ar-mono { white-space: normal; }
+}
+.ar-legend { align-items: center; white-space: nowrap; }

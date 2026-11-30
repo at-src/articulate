@@ -57,6 +57,8 @@ export interface Analysis {
   score?: number;
   issues?: Aligned[];
   ms: number;
+  /** seconds of leading silence trimmed before analysis */
+  offset?: number;
 }
 
 export interface Health {

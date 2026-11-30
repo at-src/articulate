@@ -52,6 +52,25 @@ export class LiveSource implements HeadSource {
   onUpdate: (() => void) | null = null;
   private analyser: AnalyserNode | null = null;
   private td: Float32Array<ArrayBuffer> | null = null;
+  private fd: Uint8Array<ArrayBuffer> | null = null;
+  private t0 = 0; // performance.now() when audio capture started
+  private raf = 0;
+  /** recorded scope data on the audio time axis (s from the start of capture) */
+  readonly rec = { t: [] as number[], lo: [] as number[], hi: [] as number[], pitch: [] as number[], loud: [] as number[] };
+  /** spectrogram columns, one per sample in rec.t (0..8 kHz, SPEC_BINS rows, magma colours) */
+  readonly spec: HTMLCanvasElement = Object.assign(document.createElement("canvas"), { width: SPEC_COLS, height: SPEC_BINS });
+  private specCtx = this.spec.getContext("2d")!;
+  private specImg = this.specCtx.createImageData(1, SPEC_BINS);
+  private last = { pitch: 0, loud: 0 };
+  /** all articulator frames received (for the scopes) */
+  get articFrames(): { t: number; f: ArticFrame }[] {
+    return this.frames;
+  }
+  /** seconds of audio captured so far */
+  get now(): number {
+    return this.t0 ? (this.stopped ? this.stoppedAt : (performance.now() - this.t0) / 1000) : 0;
+  }
+  private stoppedAt = 0;
 
   get body() {
     return { female: 0, child: 0 };
@@ -85,7 +104,7 @@ export class LiveSource implements HeadSource {
       const m = JSON.parse(ev.data as string) as { frames?: [number, ArticFrame][]; phones?: PhoneMark[]; rms?: number; text?: string };
       if (m.text !== undefined) this.transcript = m.text;
       for (const [t, f] of m.frames ?? []) this.frames.push({ t, f });
-      if (this.frames.length > 1200) this.frames.splice(0, this.frames.length - 1200);
+      if (this.frames.length > 3000) this.frames.splice(0, this.frames.length - 3000);
       this.phones.push(...(m.phones ?? []));
       if (m.rms !== undefined) this.level = m.rms;
       this.onUpdate?.();
@@ -109,13 +128,34 @@ export class LiveSource implements HeadSource {
     srcNode.connect(node);
     const an = ctx.createAnalyser();
     an.fftSize = 2048;
+    an.smoothingTimeConstant = 0.2;
+    an.minDecibels = -95;
+    an.maxDecibels = -25;
     srcNode.connect(an);
+    // nodes are only processed when they lead to the output: route through a silent gain
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    an.connect(mute);
+    node.connect(mute);
+    mute.connect(ctx.destination);
+    if (ctx.state === "suspended") void ctx.resume();
     this.analyser = an;
     this.td = new Float32Array(an.fftSize);
+    this.fd = new Uint8Array(an.frequencyBinCount);
+    this.t0 = performance.now();
+    (window as unknown as { __live: LiveSource }).__live = this;
+    const tick = () => {
+      if (this.stopped) return;
+      this.sample();
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
   }
 
   stop(): void {
+    this.stoppedAt = this.now;
     this.stopped = true;
+    cancelAnimationFrame(this.raf);
     void this.ctx?.close();
     // let the last frames arrive before closing
     const ws = this.ws;
@@ -146,10 +186,49 @@ export class LiveSource implements HeadSource {
     return null;
   }
 
+  /** one scope sample: waveform envelope, loudness, pitch, spectrogram column */
+  private sample(): void {
+    const an = this.analyser, d = this.td, fd = this.fd;
+    if (!an || !d || !fd) return;
+    const f = this.measure();
+    let lo = 0, hi = 0;
+    const n = Math.min(d.length, Math.floor(an.context.sampleRate / 60));
+    for (let i = d.length - n; i < d.length; i++) {
+      if (d[i] < lo) lo = d[i];
+      if (d[i] > hi) hi = d[i];
+    }
+    const r = this.rec;
+    const i = r.t.length;
+    if (i >= SPEC_COLS) return;
+    r.t.push(this.now);
+    r.lo.push(lo);
+    r.hi.push(hi);
+    r.pitch.push(f.pitch);
+    r.loud.push(f.loud);
+    an.getByteFrequencyData(fd);
+    const binHz = an.context.sampleRate / an.fftSize;
+    const px = this.specImg.data;
+    for (let y = 0; y < SPEC_BINS; y++) {
+      const hz = ((SPEC_BINS - 1 - y) / (SPEC_BINS - 1)) * 8000;
+      const v = fd[Math.min(fd.length - 1, Math.round(hz / binHz))] / 255;
+      const [cr, cg, cb] = magma(v);
+      px[y * 4] = cr;
+      px[y * 4 + 1] = cg;
+      px[y * 4 + 2] = cb;
+      px[y * 4 + 3] = 255;
+    }
+    this.specCtx.putImageData(this.specImg, i, 0);
+    this.last = f;
+  }
+
   /** live audio features from the microphone: pitch (Hz, 0 = unvoiced), loudness 0..1 */
   features(): { pitch: number; loud: number } {
+    return this.stopped ? { pitch: 0, loud: 0 } : this.last;
+  }
+
+  private measure(): { pitch: number; loud: number } {
     const an = this.analyser, d = this.td;
-    if (!an || !d || this.stopped) return { pitch: 0, loud: 0 };
+    if (!an || !d) return { pitch: 0, loud: 0 };
     an.getFloatTimeDomainData(d);
     let e = 0;
     for (let i = 0; i < d.length; i++) e += d[i] * d[i];
@@ -176,6 +255,25 @@ export class LiveSource implements HeadSource {
     }
     return null;
   }
+}
+
+export const SPEC_COLS = 1400; // ~23 s at 60 samples/s
+export const SPEC_BINS = 96;
+
+/** magma colour map (approximation), v in 0..1 */
+export function magma(v: number): [number, number, number] {
+  const s: [number, number, number, number][] = [
+    [0, 0, 0, 4], [0.13, 28, 16, 68], [0.25, 79, 18, 123], [0.38, 129, 37, 129], [0.5, 181, 54, 122],
+    [0.63, 229, 80, 100], [0.75, 251, 135, 97], [0.88, 254, 194, 135], [1, 252, 253, 191],
+  ];
+  const x = Math.max(0, Math.min(1, v));
+  for (let i = 1; i < s.length; i++) {
+    if (x <= s[i][0]) {
+      const a = s[i - 1], b = s[i], u = (x - a[0]) / (b[0] - a[0]);
+      return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u];
+    }
+  }
+  return [252, 253, 191];
 }
 
 const REST: Record<string, number> = { jaw: 0.6, tbX: 4.6, tbY: 7.2, ttX: 6.6, ttY: 8.6, ttCurl: 0, root: 0, lipAp: 0.2, lipProt: 0, lipWidth: 0.5, labiodental: 0, velum: 0, larynx: 0, epilarynx: 0, ventricular: 0, lateral: 0, dorsum: 0 };

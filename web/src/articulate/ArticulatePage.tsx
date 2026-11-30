@@ -14,6 +14,7 @@ import { V } from "../ui/colors.ts";
 import type { ViewFlags } from "../ui/render/anatomy.ts";
 import { Clip, sound, type HeadSource, type PhoneMark } from "./clip.ts";
 import { LiveSource } from "./live.ts";
+import { Scopes, lanesOf, traceOf, warp, type PhoneBox, type Trace } from "./Scopes.tsx";
 import * as api from "./api.ts";
 import "./articulate.css";
 
@@ -92,7 +93,7 @@ function useFrame() {
 }
 
 // ---------------------------------------------------------------- one head
-function Head(props: { src: HeadSource; title: string; sub: string; color: string; facing: 1 | -1; badge?: string; children?: React.ReactNode }) {
+function Head(props: { src: HeadSource; title: string; sub: string; color: string; facing: 1 | -1; badge?: string }) {
   const { src } = props;
   const feed = useMemo<HeadFeed>(() => {
     const model = getModel(src.body, src.sampleRate);
@@ -116,66 +117,7 @@ function Head(props: { src: HeadSource; title: string; sub: string; color: strin
       <div className="ar-head-view">
         <AnatomyView3D feed={feed} readouts={false} overlay={overlay} />
       </div>
-      {props.children}
     </section>
-  );
-}
-
-// ---------------------------------------------------------------- live meters
-function Bar(props: { label: string; value: number; left?: string; right?: string; color?: string }) {
-  const v = Math.max(0, Math.min(1, props.value));
-  return (
-    <div className="ar-meter">
-      <span className="ar-meter-label">{props.label}</span>
-      <span className="ar-meter-track">
-        <span className="ar-meter-fill" style={{ width: `${v * 100}%`, background: props.color ?? "var(--amber)" }} />
-      </span>
-      {(props.left || props.right) && (
-        <span className="ar-meter-ends">
-          <small>{props.left}</small>
-          <small>{props.right}</small>
-        </span>
-      )}
-    </div>
-  );
-}
-
-const norm = (x: number, a: number, b: number) => (x - a) / (b - a);
-
-function Meters(props: { src: HeadSource; live: LiveSource | null }) {
-  useFrame();
-  const a = props.src.artic() as unknown as Record<string, number>;
-  const f = props.live?.features() ?? { pitch: 0, loud: 0 };
-  return (
-    <div className="ar-meters">
-      <div className="ar-meter-row">
-        <div className="ar-stat">
-          <b>{f.pitch ? `${Math.round(f.pitch)}` : "–"}</b>
-          <small>pitch Hz</small>
-        </div>
-        <div className="ar-stat">
-          <b className={f.pitch ? "on" : ""}>{f.pitch ? "ON" : "off"}</b>
-          <small>voice</small>
-        </div>
-        <Bar label="loudness" value={f.loud} color="var(--blue)" />
-      </div>
-      <Bar label="jaw" value={norm(a.jaw, 0.2, 1.8)} left="closed" right="open" />
-      <Bar label="tongue tip" value={norm(a.ttX, 5.2, 7.4)} left="back" right="at the teeth" />
-      <Bar label="tongue body" value={norm(a.tbY, 6.2, 8.4)} left="low" right="high" />
-      <Bar label="lips" value={1 - norm(a.lipWidth, 0.1, 0.9)} left="spread" right="rounded" />
-    </div>
-  );
-}
-
-function LiveText(props: { live: LiveSource }) {
-  useFrame();
-  const l = props.live;
-  const recent = l.phones.slice(-14).map((p) => p.p).join(" ");
-  return (
-    <div className="ar-livetext">
-      <div className="ar-said">{l.transcript ? `“${l.transcript}”` : <span className="ar-dim">listening…</span>}</div>
-      <div className="ar-heard">{recent ? `/${recent}/` : ""}</div>
-    </div>
   );
 }
 
@@ -379,7 +321,70 @@ export function ArticulatePage() {
   const score = you?.score;
   const youSrc: HeadSource = liveSrc ?? youClip ?? IDLE;
   const practice = mode === "practice";
-  const micLabel = recording ? "■  Stop" : !practice ? "🎙  Start talking" : !target ? "Choose a word first" : history.length ? "🎙  Try again" : "🎙  Say it";
+  const micLabel = recording ? "■  Stop" : !practice ? "●  Start talking" : !target ? "Choose a word first" : history.length ? "●  Try again" : "●  Say it";
+  const off = you?.offset ?? 0;
+
+  // ---- frozen timeline data (your take, and the target warped onto it)
+  const timeline = useMemo(() => {
+    const yt = you
+      ? {
+          trace: traceOf(you.artic.frames.map((f, i) => ({ t: i / you.artic.rate + off, f }))),
+          phones: (practice && you.aligned.length
+            ? you.aligned.map((a) => ({ p: a.heard ?? "·", start: a.start + off, end: a.end + off, status: a.status, target: a.target }))
+            : you.detected.map((d) => ({ p: d.p, start: d.start + off, end: d.end + off }))) as PhoneBox[],
+          duration: you.duration + off,
+        }
+      : null;
+    let tt: { trace: Trace; phones: PhoneBox[]; duration: number } | null = null;
+    let toYou = (x: number) => x;
+    let fromYou = (x: number) => x;
+    if (target && practice) {
+      let frames: { t: number; f: Record<string, number> }[] = [];
+      let marks: PhoneBox[] = [];
+      if (target.render) {
+        const r = target.render;
+        frames = r.frames.map((row, i) => ({ t: i / r.rate, f: Object.fromEntries(r.keys.map((k, j) => [k, row[j]])) }));
+        marks = r.marks.map(([s, p], i) => ({ p, start: s, end: i + 1 < r.marks.length ? r.marks[i + 1][0] : s + 0.12 }));
+      } else if (target.artic && target.detected) {
+        frames = target.artic.frames.map((f, i) => ({ t: i / target.artic!.rate, f }));
+        marks = target.detected.map((d) => ({ p: d.p, start: d.start, end: d.end }));
+      }
+      if (you && practice && you.aligned.length && marks.length) {
+        const n = you.aligned.length;
+        const anchors: [number, number][] = you.aligned.map((a, k) => {
+          const j = marks.length === n ? k : Math.round((k / Math.max(1, n - 1)) * (marks.length - 1));
+          const m = marks[j];
+          return [(m.start + m.end) / 2, (a.start + a.end) / 2 + off];
+        });
+        toYou = warp(anchors);
+        fromYou = warp(anchors.map(([a, b]) => [b, a]));
+      }
+      tt = {
+        trace: traceOf(frames.map((x) => ({ t: toYou(x.t), f: x.f }))),
+        phones: marks.map((m) => ({ ...m, start: toYou(m.start), end: toYou(m.end) })),
+        duration: frames.length ? toYou(frames[frames.length - 1].t) : 1,
+      };
+    }
+    return { you: yt, target: tt, toYou, fromYou };
+  }, [you, target, practice, off]);
+
+  const cursor = () => {
+    if (youClip && (youClip.playing || selected != null || !targetClip?.playing)) return youClip.time + off;
+    if (targetClip) return timeline.toYou(targetClip.time);
+    return null;
+  };
+  const seek = (t: number) => {
+    if (youClip) {
+      youClip.pause();
+      youClip.seek(Math.max(0, t - off));
+    }
+    if (targetClip) {
+      targetClip.pause();
+      targetClip.seek(Math.max(0, timeline.fromYou(t)));
+    }
+    const k = you?.aligned?.findIndex((a) => t >= a.start + off - 0.02 && t <= a.end + off + 0.02) ?? -1;
+    setSelected(k >= 0 ? k : null);
+  };
 
   const toggleSound = () => {
     sound.on = !soundOn;
@@ -423,23 +428,59 @@ export function ArticulatePage() {
         </div>
       </header>
 
-      {!ready && <div className="ar-status">{health ? `Loading speech models: ${health.loading || "starting"}…` : "Connecting to the speech service…"}</div>}
+      <div className="ar-strip-title">
+        Synchronised capture · microphone · spectrogram · pitch · articulation · sounds · transcript
+        {!ready && <span className="ar-status"> — loading speech models: {health?.loading || "connecting"}…</span>}
+        {busy && <span className="ar-busy"> — {busy}</span>}
+        {error && <span className="ar-error"> — {error}</span>}
+      </div>
 
-      {practice && (
-        <section className="ar-step">
-          <div className="ar-step-n">1</div>
-          <div className="ar-step-body">
-            <h2>What do you want to say?</h2>
+      <main className="ar-instrument">
+        <div className={`ar-heads${practice ? "" : " solo"}`}>
+          <Head src={youSrc} title="You" sub={liveSrc ? (recording ? "live from your voice" : "finishing…") : youClip ? "your take, estimated from audio" : "your mouth, from your voice"} color={V.amber} facing={1} badge={liveSrc && recording ? "● LIVE" : score != null && practice ? `${score}` : undefined} />
+          {practice &&
+            (targetClip ? (
+              <Head src={targetClip} title="Target" sub={target?.source === "reference" ? "native recording" : "how it should be made"} color={V.green} facing={-1} badge={target?.source === "reference" ? undefined : target?.text} />
+            ) : (
+              <section className="ar-head empty" style={{ "--accent": V.green } as React.CSSProperties}>
+                <header>
+                  <span className="ar-head-title">Target</span>
+                </header>
+                <div className="ar-head-view ar-empty">
+                  <ol className="ar-howto">
+                    <li><b>Choose</b> a word below, or say it</li>
+                    <li><b>Press ● Say it</b> and speak: your head moves live</li>
+                    <li><b>See</b> where your mouth differs, sound by sound</li>
+                  </ol>
+                </div>
+              </section>
+            ))}
+        </div>
+        <section className="ar-scopes">
+          <Scopes live={liveSrc} recorded={lastLive} you={liveSrc ? null : timeline.you} target={liveSrc ? null : timeline.target} cursor={cursor} onSeek={seek} selected={selected} />
+          <div className="ar-legend">
+            <span className="you">━ you</span>
+            {practice && <span className="target">┅ target</span>}
+            <span className="dim">click the timeline to compare any moment</span>
+          </div>
+        </section>
+      </main>
+
+      <Readout live={liveSrc} src={youSrc} you={you} selected={selected} practice={practice} />
+
+      <section className="ar-controls">
+        {practice ? (
+          <div className="ar-pick">
             <div className="ar-say">
               <button className={`ar-ask${recording && recFor.current === "word" ? " rec" : ""}`} disabled={!ready || !!busy || (recording && recFor.current !== "word")} onClick={() => void record("word")}>
-                {recording && recFor.current === "word" ? "■ Done" : "🎙 Say it"}
+                {recording && recFor.current === "word" ? "■ Done" : "🎙 Say the word"}
               </button>
               <form onSubmit={(e) => { e.preventDefault(); if (word.trim()) void loadTarget(word.trim(), lang); }}>
                 <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="or type a word, a name, a phrase…" aria-label="Word to learn" />
                 <button type="submit" disabled={!ready || !!busy || !word.trim()}>Show me</button>
               </form>
               <button className="ar-link" disabled={!ready || !!busy} onClick={() => fileRef.current?.click()} title="Use a native speaker's recording as the target">
-                ⬆ Use a native recording
+                ⬆ native recording
               </button>
               <input ref={fileRef} type="file" accept="audio/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void useReference(f); e.target.value = ""; }} />
             </div>
@@ -452,88 +493,52 @@ export function ArticulatePage() {
               ))}
             </div>
           </div>
-          {target && (
-            <div className="ar-target-card">
-              <div className="ar-target-word">{target.source === "reference" ? "Native recording" : target.text}</div>
-              <div className="ar-target-ipa">/{target.ipa.replace(/[ˈˌ]/g, "")}/</div>
-              <div className="ar-target-phones">
-                {target.tokens.map((t, k) => {
-                  const a = you?.aligned?.[k];
-                  return (
-                    <button key={k} className={`ar-phone ${a?.status ?? ""}${selected === k ? " sel" : ""}`} disabled={!a} onClick={() => freezeAt(k)} title={target.phones[k]?.desc}>
-                      <b>{t}</b>
-                      {a && a.status !== "good" && <small>you: {a.heard ?? "–"}</small>}
-                    </button>
-                  );
-                })}
+        ) : (
+          <div className="ar-pick ar-dim">Say anything, in any of the languages. Your mouth, the spectrogram and the sounds follow you live.</div>
+        )}
+        <div className="ar-dock">
+          <button className={`ar-big-mic${recording && recFor.current !== "word" ? " rec" : ""}`} disabled={!ready || !!busy || (practice && !target) || (recording && recFor.current === "word")} onClick={() => void record(practice ? "attempt" : "free")}>
+            {micLabel}
+          </button>
+          <div className="ar-dock-side">
+            {(targetClip || youClip) && !recording && (
+              <div className="ar-play">
+                {youClip && <button onClick={() => { targetClip?.pause(); setSelected(null); void youClip.play(speed); }}>▶ you</button>}
+                {targetClip && practice && <button onClick={() => { youClip?.pause(); setSelected(null); void targetClip.play(speed); }}>▶ target</button>}
+                <span className="ar-speed">
+                  {[1, 0.5, 0.25].map((s) => (
+                    <button key={s} className={speed === s ? "on" : ""} onClick={() => setSpeed(s)}>{s === 1 ? "1×" : s === 0.5 ? "½×" : "¼×"}</button>
+                  ))}
+                </span>
               </div>
-              {targetClip && (
-                <button className="ar-link" onClick={() => void targetClip.play(0.25)}>
-                  ▶ Watch it slowly
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {busy && <div className="ar-busy">{busy}</div>}
-      {error && <div className="ar-error">{error}</div>}
-
-      <main className={`ar-stage${practice ? "" : " solo"}`}>
-        <Head
-          src={youSrc}
-          title="You"
-          sub={liveSrc ? (recording ? "live, from your voice" : "finishing…") : youClip ? "your last try (estimated from audio)" : practice ? "press the mic and say it" : "press the mic and talk"}
-          color={V.amber}
-          facing={1}
-          badge={liveSrc && recording ? "● LIVE" : score != null && practice ? `${score}` : undefined}
-        >
-          {(liveSrc ?? lastLive) && (recording || liveSrc) ? <LiveText live={(liveSrc ?? lastLive)!} /> : null}
-          <Meters src={youSrc} live={liveSrc} />
-        </Head>
-        {practice &&
-          (targetClip ? (
-            <Head src={targetClip} title="Target" sub={target?.source === "reference" ? "native recording, estimated the same way" : "how it should be made"} color={V.green} facing={-1}>
-              <div className="ar-livetext">
-                <div className="ar-said">{target?.source === "reference" ? "native recording" : `“${target?.text}”`}</div>
-                <div className="ar-heard">/{target?.ipa.replace(/[ˈˌ]/g, "")}/</div>
+            )}
+            {history.length > 0 && practice && (
+              <div className="ar-history" title="score per try">
+                tries {history.map((h, i) => <b key={i} className={h >= 85 ? "good" : h >= 50 ? "close" : "off"}>{h}</b>)}
               </div>
-              <Meters src={targetClip} live={null} />
-            </Head>
-          ) : (
-            <section className="ar-head empty" style={{ "--accent": V.green } as React.CSSProperties}>
-              <header>
-                <span className="ar-head-title">Target</span>
-              </header>
-              <div className="ar-head-view ar-empty">Choose a word above. Its correct articulation appears here.</div>
-            </section>
-          ))}
-      </main>
-
-      <section className="ar-dock">
-        <button className={`ar-big-mic${recording && recFor.current !== "word" ? " rec" : ""}`} disabled={!ready || !!busy || (practice && !target) || (recording && recFor.current === "word")} onClick={() => void record(practice ? "attempt" : "free")}>
-          {micLabel}
-        </button>
-        <div className="ar-dock-side">
-          {(targetClip || youClip) && !recording && (
-            <div className="ar-play">
-              {youClip && <button onClick={() => { targetClip?.pause(); void youClip.play(speed); }}>▶ Replay you</button>}
-              {targetClip && practice && <button onClick={() => { youClip?.pause(); void targetClip.play(speed); }}>▶ Replay target</button>}
-              <span className="ar-speed">
-                {[1, 0.5, 0.25].map((s) => (
-                  <button key={s} className={speed === s ? "on" : ""} onClick={() => setSpeed(s)}>{s === 1 ? "1×" : s === 0.5 ? "½×" : "¼×"}</button>
-                ))}
-              </span>
-            </div>
-          )}
-          {history.length > 0 && practice && (
-            <div className="ar-history" title="score per try">
-              Tries: {history.map((h, i) => <b key={i} className={h >= 85 ? "good" : h >= 50 ? "close" : "off"}>{h}</b>)}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </section>
+
+      {target && practice && (
+        <section className="ar-wordbar">
+          <span className="ar-target-word">{target.source === "reference" ? "native recording" : target.text}</span>
+          <span className="ar-target-ipa">/{target.ipa.replace(/[ˈˌ]/g, "")}/</span>
+          <span className="ar-target-phones">
+            {target.tokens.map((t, k) => {
+              const a = you?.aligned?.[k];
+              return (
+                <button key={k} className={`ar-phone ${a?.status ?? ""}${selected === k ? " sel" : ""}`} disabled={!a} onClick={() => a && seek((a.start + a.end) / 2 + off)} title={target.phones[k]?.desc}>
+                  <b>{t}</b>
+                  {a && a.status !== "good" && <small>you: {a.heard ?? "–"}</small>}
+                </button>
+              );
+            })}
+          </span>
+          {targetClip && <button className="ar-link" onClick={() => { setSelected(null); void targetClip.play(0.25); }}>▶ watch the target slowly</button>}
+        </section>
+      )}
 
       {you && practice && (
         <section className="ar-coach">
@@ -547,37 +552,52 @@ export function ArticulatePage() {
               </div>
               <p className="ar-advice">{issue.advice[coach]}</p>
               <div className="ar-coach-row">
-                <button onClick={() => { const was = sound.on; sound.on = true; say(issue.advice![coach], coach); sound.on = was; }}>🔊 Read it to me</button>
-                {targetClip && <button onClick={() => void targetClip.play(0.25)}>▶ Target, slowly</button>}
-                <span className="ar-dim">Both heads are paused on this sound. Click any sound above to compare it.</span>
+                <button onClick={() => { const was = sound.on; sound.on = true; say(issue.advice![coach], coach); sound.on = was; }}>🔊 read it to me</button>
+                <span className="ar-dim">Both heads are paused on this sound.</span>
               </div>
             </>
+          ) : selected == null && (you.issues?.length ?? 0) > 0 ? (
+            <div className="ar-coach-head"><span className="ar-coach-tag">{you.issues!.length} sound{you.issues!.length > 1 ? "s" : ""} to fix</span><span>Click a red sound to compare it.</span></div>
           ) : (
             <div className="ar-coach-head ok">
-              <span className="ar-coach-tag good">All sounds landed</span>
+              <span className="ar-coach-tag good">{(you.issues?.length ?? 0) === 0 ? "All sounds landed" : "This sound landed"}</span>
               <span>Try a harder word, another language, or a native recording.</span>
             </div>
           )}
         </section>
       )}
-      {you && !practice && (
-        <section className="ar-coach">
-          <div className="ar-coach-head">
-            <span className="ar-coach-tag">Heard</span>
-            <span className="ar-heard-row">
-              {you.detected.map((d, k) => (
-                <button key={k} className="ar-phone" onClick={() => { youClip?.pause(); youClip?.seek((d.start + d.end) / 2); }}>
-                  <b>{d.p}</b>
-                </button>
-              ))}
-            </span>
-          </div>
-        </section>
-      )}
 
       <footer className="ar-foot">
-        <span>The left head is an estimate from your audio, not a scan: movement from an articulatory inversion model, consonant postures from the sound that was heard. The right head is a physical vocal-tract simulation.</span>
+        The left head and the traces are estimates from your audio, not a scan: movement from an articulatory inversion model, consonant postures from the sound that was heard. The right head is a physical vocal-tract simulation.
       </footer>
     </div>
+  );
+}
+
+/** the amber readout line: what is being said and what the mouth is doing right now */
+function Readout(props: { live: LiveSource | null; src: HeadSource; you: api.Analysis | null; selected: number | null; practice: boolean }) {
+  useFrame();
+  const { live, src } = props;
+  const a = src.artic() as unknown as Record<string, number>;
+  const l = lanesOf(a);
+  const f = live?.features() ?? { pitch: 0, loud: 0 };
+  const ph = src.phoneAt();
+  const text = live ? live.transcript : props.you && !props.practice ? "" : "";
+  const sel = props.selected != null ? props.you?.aligned?.[props.selected] : null;
+  return (
+    <section className="ar-readout">
+      <span className="ar-transcript">
+        {live ? (text ? `“${text}”` : "listening…") : sel ? `sound ${sel.index + 1}: /${sel.target}/ → you /${sel.heard ?? "–"}/` : props.you ? "take analysed · click the timeline or a sound" : "press ● and speak"}
+        {live && <span className="ar-caret">◀</span>}
+      </span>
+      <span className="ar-mono">
+        sound <b>/{ph?.p ?? "–"}/</b> · tongue tip <b>{l.tip.toFixed(2)}</b> · tongue body <b>{l.body.toFixed(2)}</b> · jaw <b>{l.jaw.toFixed(2)}</b> · lips <b>{l.lips.toFixed(2)}</b>
+        {live && (
+          <>
+            {" "}· voice <b>{f.pitch ? "on" : "off"}</b> · <b>{f.pitch ? `${Math.round(f.pitch)} Hz` : "– Hz"}</b>
+          </>
+        )}
+      </span>
+    </section>
   );
 }

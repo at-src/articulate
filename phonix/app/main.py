@@ -25,12 +25,13 @@ HI_CORONAL = {"t̪", "t̪ʰ", "d̪", "d̪ʰ", "ʈ", "ʈʰ", "ɖ", "ɖʰ"}
 HI_ALVEOLAR = {"cʰ": "tʰ", "c": "t", "ɟ": "d"}
 
 
-def decode_audio(data: bytes) -> np.ndarray:
+def decode_audio(data: bytes, with_offset: bool = False):
     p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"],
                        input=data, capture_output=True, timeout=60)
     if p.returncode != 0:
         raise HTTPException(400, "could not decode audio: " + p.stderr.decode()[:200])
     y = np.frombuffer(p.stdout, dtype=np.float32).copy()
+    offset = 0.0
     # trim leading/trailing silence (keep 60 ms margin)
     if len(y) > 1600:
         frame = 160
@@ -40,9 +41,10 @@ def decode_audio(data: bytes) -> np.ndarray:
         if len(idx):
             a, b = max(0, idx[0] - 960), min(len(y), idx[-1] + 960)
             y = y[a:b]
-    if np.abs(y).max() > 0:
+            offset = a / 16000
+    if len(y) and np.abs(y).max() > 0:
         y = 0.9 * y / np.abs(y).max()
-    return y
+    return (y, offset) if with_offset else y
 
 
 def save_wav(y: np.ndarray, name: str) -> str:
@@ -158,8 +160,9 @@ def _analyse(y: np.ndarray, lang: str, tokens: list[str] | None):
 async def explore(audio: UploadFile = File(...), lang: str = Form("en-us")):
     """Free speech -> detected phones + estimated articulation over time."""
     _need_ready()
-    y = decode_audio(await audio.read())
+    y, off = decode_audio(await audio.read(), True)
     r = _analyse(y, lang, None)
+    r["offset"] = off
     r["audio"] = save_wav(y, f"u_{uuid.uuid4().hex[:12]}.wav")
     r["duration"] = len(y) / 16000
     r["ipa"] = " ".join(d["p"] for d in r["detected"])
@@ -183,8 +186,9 @@ async def attempt(audio: UploadFile = File(...), lang: str = Form("en-us"), toke
     """The learner's try against the target phones: per-phone score, what was heard, what to change."""
     _need_ready()
     toks = [t for t in tokens.split(" ") if t]
-    y = decode_audio(await audio.read())
+    y, off = decode_audio(await audio.read(), True)
     r = _analyse(y, lang, toks)
+    r["offset"] = off
     issues = []
     from .phones import canon, same
 
