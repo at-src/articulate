@@ -59,6 +59,8 @@ export interface Analysis {
   ms: number;
   /** seconds of leading silence trimmed before analysis */
   offset?: number;
+  /** the inversion model's own estimate (the head shows the sound-driven track in `artic`) */
+  inv?: { rate: number; frames: ArticFrame[] };
 }
 
 export interface Health {

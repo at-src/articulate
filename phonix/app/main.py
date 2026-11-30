@@ -80,6 +80,9 @@ def warm():
         whisper()
         _state["ready"] = True
         _state["loading"] = ""
+        build_postures()
+        _state["ready"] = True
+        _state["loading"] = ""
     except Exception as ex:  # surfaced on /api/health
         _state["error"] = repr(ex)
 
@@ -87,6 +90,45 @@ def warm():
 @app.on_event("startup")
 def _startup():
     threading.Thread(target=warm, daemon=True).start()
+
+
+_POSTURES: dict[str, dict] = {}
+
+
+def build_postures():
+    """Mouth posture of every sound the recognisers can output, from CHIMERA (cached on disk)."""
+    import json as _json
+
+    from .phones import _C, _V
+    from .recognize import model_for
+
+    path = os.path.join(CACHE_DIR, "postures.json")
+    if os.path.exists(path):
+        try:
+            _POSTURES.update(_json.load(open(path)))
+        except Exception:
+            pass
+    want = set(_C) | set(_V)
+    for k in ("en", "hi"):
+        try:
+            want |= {s for s in model_for(k).symbols if len(s) <= 3 and not any(c.isdigit() for c in s) and s.isprintable() and s not in ("?", "S", "N", "X")}
+        except Exception:
+            pass
+    for p in sorted(want):
+        if p in _POSTURES:
+            continue
+        try:
+            pos = chimera.posture(p)
+        except Exception:
+            pos = None
+        if pos:
+            _POSTURES[p] = {k: round(v, 4) for k, v in pos.items()}
+    _json.dump(_POSTURES, open(path, "w"))
+
+
+@app.get("/api/postures")
+def postures():
+    return _POSTURES
 
 
 @app.websocket("/api/live")

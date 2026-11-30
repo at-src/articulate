@@ -50,6 +50,8 @@ export interface ScopeData {
   recorded?: LiveSource | null;
   you?: { trace: Trace; phones: PhoneBox[]; duration: number } | null;
   target?: { trace: Trace; phones: PhoneBox[]; duration: number } | null;
+  /** faint: the inversion model's own estimate for your take */
+  inv?: Trace | null;
   cursor?: () => number | null;
   onSeek?: (t: number) => void;
   selected?: number | null;
@@ -191,9 +193,10 @@ export function Panel(props: { kind: Kind; title: string; data: ScopeData; class
         ctx.stroke();
       }
       if (kind === "tip" || kind === "body" || kind === "jaw" || kind === "lips") {
-        const line = (tr: Trace, color: string, dashed: boolean) => {
+        const line = (tr: Trace, color: string, dashed: boolean, faint = false) => {
           ctx.strokeStyle = color;
-          ctx.lineWidth = dashed ? 1.8 : 2.2;
+          ctx.globalAlpha = faint ? 0.35 : 1;
+          ctx.lineWidth = faint ? 1 : dashed ? 1.8 : 2.4;
           ctx.setLineDash(dashed ? [6, 4] : []);
           ctx.beginPath();
           let pen = false;
@@ -210,11 +213,13 @@ export function Panel(props: { kind: Kind; title: string; data: ScopeData; class
           }
           ctx.stroke();
           ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
         };
         if (p.live) {
           const fr = p.live.articFrames.filter((x) => x.t >= t0 - 0.1);
           if (fr.length) line(traceOf(fr), C.you, false);
         } else {
+          if (p.inv) line(p.inv, C.you, false, true);
           if (p.target) line(p.target.trace, C.target, !!p.you);
           if (p.you) line(p.you.trace, C.you, false);
         }

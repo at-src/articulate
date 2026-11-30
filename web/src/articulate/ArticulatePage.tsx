@@ -14,6 +14,7 @@ import { V } from "../ui/colors.ts";
 import type { ViewFlags } from "../ui/render/anatomy.ts";
 import { Clip, sound, type HeadSource, type PhoneMark } from "./clip.ts";
 import { LiveSource, prewarmAudio } from "./live.ts";
+import { loadPostures, simulate } from "./postures.ts";
 import { Panel, LANES, lanesOf, traceOf, warp, type PhoneBox, type Trace, type ScopeData } from "./Scopes.tsx";
 import { listen } from "./speech.ts";
 import * as api from "./api.ts";
@@ -151,6 +152,7 @@ export function ArticulatePage() {
 
   // warm up audio on the first interaction (browsers only allow it after a gesture)
   useEffect(() => {
+    void loadPostures();
     const warm = () => prewarmAudio();
     window.addEventListener("pointerdown", warm, { once: true });
     window.addEventListener("keydown", warm, { once: true });
@@ -312,6 +314,9 @@ export function ArticulatePage() {
       } else if (what === "free") {
         setBusy("Analysing…");
         const r = await api.sendExplore(blob, lang);
+        await loadPostures();
+        r.inv = r.artic;
+        r.artic = { rate: 100, frames: simulate(r.detected, r.duration) };
         setYou(r);
         setYouClip(Clip.fromFrames(r.audio, r.artic.frames, r.artic.rate, r.detected.map((d) => ({ p: d.p, start: d.start, end: d.end }))));
         setLiveSrc(null);
@@ -319,6 +324,9 @@ export function ArticulatePage() {
         if (!target) return;
         setBusy("Scoring every sound…");
         const r = await api.sendAttempt(blob, lang, target.tokens);
+        await loadPostures();
+        r.inv = r.artic;
+        r.artic = { rate: 100, frames: simulate(r.aligned.map((a) => ({ p: a.heard, start: a.start, end: a.end })), r.duration) };
         setYou(r);
         const c = Clip.fromFrames(r.audio, r.artic.frames, r.artic.rate, r.aligned.map((a) => ({ p: a.heard ?? "·", start: a.start, end: a.end, status: a.status })));
         setYouClip(c);
@@ -391,7 +399,8 @@ export function ArticulatePage() {
         duration: frames.length ? toYou(frames[frames.length - 1].t) : 1,
       };
     }
-    return { you: yt, target: tt, toYou, fromYou };
+    const inv = you?.inv ? traceOf(you.inv.frames.map((f, i) => ({ t: i / you.inv!.rate + off, f }))) : null;
+    return { you: yt, target: tt, inv, toYou, fromYou };
   }, [you, target, practice, off]);
 
   const cursor = () => {
@@ -419,7 +428,7 @@ export function ArticulatePage() {
     [targetClip, youClip].forEach((c) => c && (c.audio.muted = !sound.on));
   };
 
-  const scope: ScopeData = { live: liveSrc, recorded: lastLive, you: liveSrc ? null : timeline.you, target: liveSrc ? null : timeline.target, cursor, onSeek: seek, selected };
+  const scope: ScopeData = { live: liveSrc, recorded: lastLive, you: liveSrc ? null : timeline.you, target: liveSrc ? null : timeline.target, inv: liveSrc ? null : timeline.inv, cursor, onSeek: seek, selected };
   const sel = selected != null ? you?.aligned?.[selected] : null;
 
   return (
@@ -472,7 +481,7 @@ export function ArticulatePage() {
         </div>
         <div className="ar-row">
           <Panel kind="pitch" title="Pitch · voicing" data={scope} />
-          {LANES.map((l) => <Panel key={l.key} kind={l.key} title={`${l.label} (estimated)`} data={scope} />)}
+          {LANES.map((l) => <Panel key={l.key} kind={l.key} title={l.label} data={scope} />)}
         </div>
       </main>
 
@@ -555,7 +564,7 @@ export function ArticulatePage() {
           </div>
         </div>
       </section>
-      <footer className="ar-foot">Articulation is estimated from audio (acoustic-to-articulatory inversion), not scanned. The target is a physical vocal-tract simulation.</footer>
+      <footer className="ar-foot">The mouth shows the posture of each sound recognised in your voice (shapes from a physical vocal-tract model); the faint line is an acoustic-to-articulatory inversion estimate. Nothing is scanned.</footer>
     </div>
   );
 }
