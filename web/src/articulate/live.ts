@@ -36,6 +36,19 @@ registerProcessor("articulate-tap", Tap);
 
 const DELAY = 0.22; // s behind the newest audio sent
 
+// one audio context for the page, with the capture worklet loaded ahead of time, so the scopes and
+// the live head catch the very first sound after the mic button is pressed
+let shared: AudioContext | null = null;
+let workletReady: Promise<void> | null = null;
+export function prewarmAudio(): void {
+  if (!shared) {
+    shared = new AudioContext();
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
+    workletReady = shared.audioWorklet.addModule(url);
+  }
+  if (shared.state === "suspended") void shared.resume();
+}
+
 export class LiveSource implements HeadSource {
   readonly live = true;
   epoch = 0;
@@ -58,6 +71,9 @@ export class LiveSource implements HeadSource {
   }
   onUpdate: (() => void) | null = null;
   private analyser: AnalyserNode | null = null;
+  private srcNode: MediaStreamAudioSourceNode | null = null;
+  private node: AudioWorkletNode | null = null;
+  private mute: GainNode | null = null;
   private td: Float32Array<ArrayBuffer> | null = null;
   private fd: Uint8Array<ArrayBuffer> | null = null;
   private t0 = 0; // performance.now() when audio capture started
@@ -120,32 +136,23 @@ export class LiveSource implements HeadSource {
       for (const b of this.pending) ws.send(b);
       this.pending = [];
     };
-    const ctx = new AudioContext();
+    prewarmAudio();
+    const ctx = shared!;
     this.ctx = ctx;
-    const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
-    await ctx.audioWorklet.addModule(url);
-    const node = new AudioWorkletNode(ctx, "articulate-tap");
-    node.port.onmessage = (e) => {
-      if (this.stopped) return;
-      const buf = e.data as ArrayBuffer;
-      if (ws.readyState === WebSocket.OPEN) ws.send(buf);
-      else if (ws.readyState === WebSocket.CONNECTING) this.pending.push(buf);
-    };
     const srcNode = ctx.createMediaStreamSource(stream);
-    srcNode.connect(node);
+    this.srcNode = srcNode;
+    // scopes first (no waiting), then the streaming worklet
     const an = ctx.createAnalyser();
     an.fftSize = 2048;
     an.smoothingTimeConstant = 0.2;
     an.minDecibels = -95;
     an.maxDecibels = -25;
     srcNode.connect(an);
-    // nodes are only processed when they lead to the output: route through a silent gain
     const mute = ctx.createGain();
     mute.gain.value = 0;
     an.connect(mute);
-    node.connect(mute);
     mute.connect(ctx.destination);
-    if (ctx.state === "suspended") void ctx.resume();
+    this.mute = mute;
     this.analyser = an;
     this.td = new Float32Array(an.fftSize);
     this.fd = new Uint8Array(an.frequencyBinCount);
@@ -157,13 +164,31 @@ export class LiveSource implements HeadSource {
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
+    await workletReady;
+    if (this.stopped) return;
+    const node = new AudioWorkletNode(ctx, "articulate-tap");
+    this.node = node;
+    node.port.onmessage = (e) => {
+      if (this.stopped) return;
+      const buf = e.data as ArrayBuffer;
+      if (ws.readyState === WebSocket.OPEN) ws.send(buf);
+      else if (ws.readyState === WebSocket.CONNECTING) this.pending.push(buf);
+    };
+    srcNode.connect(node);
+    node.connect(mute);
   }
 
   stop(): void {
     this.stoppedAt = this.now;
     this.stopped = true;
     cancelAnimationFrame(this.raf);
-    void this.ctx?.close();
+    try {
+      this.srcNode?.disconnect();
+      this.node?.disconnect();
+      this.mute?.disconnect();
+    } catch {
+      /* already disconnected */
+    }
     // let the last frames arrive before closing
     const ws = this.ws;
     setTimeout(() => {

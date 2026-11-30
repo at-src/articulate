@@ -13,7 +13,7 @@ import { mouthWords } from "../ui/mouthWords.ts";
 import { V } from "../ui/colors.ts";
 import type { ViewFlags } from "../ui/render/anatomy.ts";
 import { Clip, sound, type HeadSource, type PhoneMark } from "./clip.ts";
-import { LiveSource } from "./live.ts";
+import { LiveSource, prewarmAudio } from "./live.ts";
 import { Panel, LANES, lanesOf, traceOf, warp, type PhoneBox, type Trace, type ScopeData } from "./Scopes.tsx";
 import { listen } from "./speech.ts";
 import * as api from "./api.ts";
@@ -148,6 +148,17 @@ export function ArticulatePage() {
   const mic = useRecorder();
   const recFor = useRef<"word" | "attempt" | "reference" | "free" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // warm up audio on the first interaction (browsers only allow it after a gesture)
+  useEffect(() => {
+    const warm = () => prewarmAudio();
+    window.addEventListener("pointerdown", warm, { once: true });
+    window.addEventListener("keydown", warm, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", warm);
+      window.removeEventListener("keydown", warm);
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -472,7 +483,7 @@ export function ArticulatePage() {
         </div>
         <div className="ar-caption-main">
           <span className="ar-transcript">
-            {liveSrc ? <LiveWords live={liveSrc} /> : sel ? `sound ${sel.index + 1}: /${sel.target}/ → you made /${sel.heard ?? "–"}/` : you ? (practice ? (you.issues?.length ? "click a red sound or the timeline to compare" : "every sound landed") : you.ipa ?? "") : "press ● and speak"}
+            {liveSrc ? <LiveWords live={liveSrc} /> : sel ? `sound ${sel.index + 1}: /${sel.target}/ → you made /${sel.heard ?? "–"}/` : you ? (practice ? (you.issues?.length ? "click a red sound or the timeline to compare" : "every sound landed") : lastLive?.transcript ? `“${lastLive.transcript}”` : you.ipa ?? "") : "press ● and speak"}
             {liveSrc && <span className="ar-caret"> ◀</span>}
           </span>
           <Phon src={youSrc} />
