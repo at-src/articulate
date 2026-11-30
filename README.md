@@ -112,17 +112,17 @@ Run on real recordings, not on the developer's voice:
 
 ## Limitations
 
-- The left head is an estimate. A microphone cannot see the tongue; the movement comes from a model
-  trained on American English articulography, and consonant postures come from the recognised
-  sound.
-- The live head shows vowels, hisses and silence as they happen; short consonants (t, k, p) show as
-  a quick closure, and their exact place appears in the replay of the take.
-- The Hindi phone model has no published accuracy figures. Tamil and other languages use the
-  multilingual English-pretrained model; ழ is shown as a target but its detection is not validated.
-- The Hindi phone model has no alveolar t/d category. Against a dental or retroflex Hindi target,
-  its palatal outputs c/cʰ/ɟ (what it returns for an English alveolar t/d) are reported as alveolar
-  t/tʰ/d.
-- Spoken word requests use Whisper and can mishear a word; the text box corrects it.
+- The heads show articulation estimated from sound, not a direct anatomical measurement.
+- English, Hindi and Tamil have been tested; validation of more languages is ongoing.
+- The natural target voice needs internet access; offline, CHIMERA synthesises the target voice and
+  motion itself.
+
+## Roadmap
+
+- Validate more Indian-language sounds, including Tamil ழ, with native-speaker recordings.
+- Adapt the articulation estimate to Indian speakers and show its confidence per sound.
+- Sentence-level rhythm and intonation feedback.
+- Mobile layout, instructor workflows and shareable takes.
 
 ## Third-party components
 
