@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Articulate: see your voice from the inside</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", "Noto Sans", "Noto Sans Devanagari", Arial, sans-serif; color: #e8f4f8; background: #000; }
+  .s { width: 1280px; height: 720px; padding: 56px 72px; page-break-after: always; position: relative; background: #03070b; overflow: hidden; }
+  .s:last-child { page-break-after: auto; }
+  h1 { font-size: 64px; margin: 0 0 12px; color: #4fb6f2; letter-spacing: 0.02em; font-weight: 600; }
+  h2 { font-size: 38px; margin: 0 0 24px; color: #4fb6f2; font-weight: 600; }
+  h3 { font-size: 22px; margin: 18px 0 8px; color: #5be381; font-weight: 600; }
+  p, li { font-size: 21px; line-height: 1.45; margin: 0 0 10px; }
+  ul { margin: 0; padding-left: 26px; }
+  .lead { font-size: 28px; line-height: 1.4; color: #eef6f8; }
+  .sub { font-size: 24px; color: #9fc4d6; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+  .box { border: 1px solid #1f5f8c; border-radius: 12px; padding: 18px 22px; }
+  .amber { color: #ffb340; } .green { color: #5be381; } .red { color: #ff5d40; }
+  table { border-collapse: collapse; width: 100%; font-size: 17px; }
+  table.dense { font-size: 14.5px; } table.dense td, table.dense th { padding: 5px 8px; }
+  .tight p, .tight li { font-size: 18px; line-height: 1.35; margin-bottom: 6px; } .tight h3 { margin: 12px 0 6px; font-size: 20px; }
+  td, th { border-bottom: 1px solid #133954; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { color: #5be381; font-weight: 600; }
+  .foot { position: absolute; bottom: 22px; left: 72px; right: 72px; font-size: 13px; color: #5f8ba0; }
+  .n { position: absolute; bottom: 22px; right: 72px; font-size: 13px; color: #5f8ba0; }
+  .big { font-size: 46px; color: #ffb340; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<section class="s">
+  <h1>Articulate</h1>
+  <p class="lead">See your voice from the inside.</p>
+  <p class="sub" style="margin-top:28px">A voice-first pronunciation tool for India. You speak, and a see-through 3D vocal tract shows how your tongue, jaw and lips most likely made the sound, next to how the sound should be made, with a spoken physical fix in English or Hindi.</p>
+  <p class="sub" style="margin-top:28px">Theme: Inclusive education. Input: the learner's own speech. Output: a visible, physical explanation of that speech.</p>
+  <div class="foot">Scaler × Wispr Flow · India Runs on Voice · Round 2 prototype</div>
+</section>
+
+<section class="s">
+  <h2>The problem: you can hear a sound but you cannot see how it is made</h2>
+  <div class="cols tight">
+    <div>
+      <p>Pronunciation is a physical skill: where the tongue tip touches, whether air stops or hisses, whether a puff of breath follows. It is learned today by listening and copying, which fails exactly where the learner's own language has no such movement.</p>
+      <ul>
+        <li>An Indian English speaker says <b>"tink"</b> for <b>think</b>: the tongue stops the air at the gum ridge instead of letting it hiss between the teeth.</li>
+        <li><b>Vest</b> becomes <b>west</b>: lips round instead of the lower lip touching the teeth.</li>
+        <li>An English speaker cannot hear the difference between <b>त</b> (tongue on the teeth) and <b>ट</b> (tongue tip curled back), so <b>Rahul</b> becomes <b>anchor</b> and Sachin becomes "Sochin".</li>
+        <li>A Hindi speaker moving to Chennai cannot find the tongue position for <b>ழ</b>.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What learners use today</h3>
+      <ul>
+        <li>Apps that play a model recording, let you tap "repeat", and return a score or a red word. They say <i>that</i> you were wrong, not <i>what your mouth did</i>.</li>
+        <li>Static textbook diagrams of a tongue position, disconnected from the learner's own attempt.</li>
+        <li>Human voice and accent trainers and speech therapists: effective, but limited in number and concentrated in cities.</li>
+      </ul>
+      <h3>The missing piece</h3>
+      <p>Feedback that starts from the learner's own speech and ends in a physical instruction they can see and act on.</p>
+    </div>
+  </div>
+  <div class="n">2</div>
+</section>
+
+<section class="s">
+  <h2>The solution: speak, then watch both mouths</h2>
+  <div class="cols tight">
+    <div>
+      <ol style="padding-left:26px">
+        <li><p><b>Say what you want to learn.</b> "I want to learn the word think", or a name, or a Hindi word. Or play a native recording.</p></li>
+        <li><p><b>The target speaks.</b> A physically simulated vocal tract (lungs, vocal folds, tongue, lips, nose) says it, with airflow visible, at normal speed or in slow motion.</p></li>
+        <li><p><b>Your turn.</b> You say it. Your head appears beside the target, its tongue, jaw and lips moving as estimated from your audio.</p></li>
+        <li><p><b>The sound that went wrong is frozen on both heads.</b> "Target /θ/, voiceless dental fricative. You made /tʰ/, an aspirated stop at the gum ridge."</p></li>
+        <li><p><b>A spoken physical fix</b> in English or Hindi: "Put the tongue tip between the teeth and let the air hiss through, do not stop it."</p></li>
+        <li><p><b>Try again.</b> The score moves only when the detected sound changes.</p></li>
+      </ol>
+    </div>
+    <div>
+      <div class="box">
+        <h3 style="margin-top:0">Three ways in</h3>
+        <p><b>Learn a sound</b>: any word or name in English, Hindi, Tamil, Telugu, Bengali, French and more; the target is synthesised by the physical vocal tract.</p>
+        <p><b>Imitate a recording</b>: a native speaker's clip becomes the target, analysed with the same pipeline as your voice.</p>
+        <p><b>Explore your voice</b>: speak freely and watch your estimated articulation.</p>
+      </div>
+      <p style="margin-top:18px">Every step is driven by speech. Nothing is typed or tapped except an optional text box when the spoken word request is misheard.</p>
+    </div>
+  </div>
+  <div class="n">3</div>
+</section>
+
+<section class="s">
+  <h2>Why voice-first is the only way this works</h2>
+  <div class="cols">
+    <div>
+      <p>Pronunciation cannot be typed. Today's alternatives route around speech: multiple-choice listening drills, tapping on the correct word, typed transcriptions, or a score without an explanation.</p>
+      <p>Articulate treats the learner's voice as the input <i>and</i> the subject. The audio itself carries the information about which sound came out and, approximately, how the mouth moved. The product turns that into something visible.</p>
+    </div>
+    <div>
+      <h3>Relation to Wispr Flow</h3>
+      <p>Wispr Flow turns speech into text so people do not have to type. Articulate turns speech into an understanding of how it was produced, so people can be understood when they speak: in an interview, on a support call, in a new city, or when saying a colleague's name.</p>
+      <h3>Built for India in both directions</h3>
+      <p>Indians learning English sounds, Indians learning another Indian language, and non-Indians learning Indian names and sounds such as त/ट, थ, ठ and ழ.</p>
+    </div>
+  </div>
+  <div class="n">4</div>
+</section>
+
+<section class="s">
+  <h2>Intended users</h2>
+  <table>
+    <tr><th style="width:28%">User</th><th>Need</th><th style="width:30%">What Articulate gives them</th></tr>
+    <tr><td>Students and job-seekers preparing for interviews, higher studies abroad and client-facing roles</td><td>Be understood in English; fix specific sounds (th, v/w, r, vowel length) without paying for a personal trainer</td><td>Sound-level diagnosis with a physical fix and measurable progress</td></tr>
+    <tr><td>Voice and accent trainees in customer support and IT services</td><td>Repeated drills on the exact sounds a trainer flagged</td><td>Unlimited self-practice between trainer sessions; trainers see which sounds remain</td></tr>
+    <tr><td>Inter-state migrants and their children</td><td>Speak the language of the new state; sounds absent from their own language (ழ, retroflex series, aspiration)</td><td>Language-specific targets in Tamil, Telugu, Bengali, Hindi and more</td></tr>
+    <tr><td>Second-language learners of Hindi</td><td>Dental vs retroflex, aspirated vs plain stops, which English-medium and non-Hindi speakers merge</td><td>Hindi phone model trained on Indian speech; dental and retroflex detected separately</td></tr>
+    <tr><td>Colleagues, teachers, and anyone saying Indian names</td><td>Say "Rahul", "Sundar", "Vivekananda" correctly</td><td>Type or say the name, see and hear how it is made, practise it</td></tr>
+  </table>
+  <div class="n">5</div>
+</section>
+
+<section class="s">
+  <h2>Addressable market</h2>
+  <div class="cols3">
+    <div class="box"><div class="big">USD 10.2 bn</div><p>India language training market in 2025, growing at 19% a year through 2030 (Technavio, India Language Training Market report).</p></div>
+    <div class="box"><div class="big">USD 9 bn → 16 bn</div><p>India English language training market, 2025 to 2030 (The Business Research Company, English Language Training Market Report 2026).</p></div>
+    <div class="box"><div class="big">45.36 crore</div><p>Internal migrants in India, 37% of the population (Census 2011), including about 5.4 crore inter-state migrants.</p></div>
+  </div>
+  <div class="cols tight" style="margin-top:22px">
+    <div>
+      <h3>Multilingual by necessity</h3>
+      <ul>
+        <li>26% of Indians reported being bilingual in Census 2011.</li>
+        <li>About 13.9 crore people speak Hindi as a second language and 2.4 crore as a third (Census 2011).</li>
+        <li>Annual inter-state migration flows are estimated at 50 to 90 lakh people (Economic Survey 2016-17).</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Where Articulate fits</h3>
+      <p>Pronunciation is the part of spoken-language training that apps automate least well. The prototype targets the speaking-practice segment of English training first, then Indian-language learning for migrants and second-language Hindi learners, both underserved by existing apps.</p>
+    </div>
+  </div>
+  <div class="n">6</div>
+</section>
+
+<section class="s">
+  <h2>How it works</h2>
+  <div class="cols tight">
+    <div>
+      <ol style="padding-left:26px">
+        <li><p><b>Phone recognition.</b> wav2vec2 CTC models that output IPA phones: a multilingual model for English and other languages, and a Hindi model trained on Indian speech (IndicVoices) that separates dental t̪ from retroflex ʈ and aspirated from plain stops.</p></li>
+        <li><p><b>Comparison.</b> Target phones come from text-to-IPA conversion. CTC forced alignment plus a phonetic edit alignment decide, for each target sound, what was actually heard and how strongly the target is supported.</p></li>
+        <li><p><b>Articulation estimate.</b> An acoustic-to-articulatory inversion model (HuBERT features into a BiGRU, trained on electromagnetic articulography) estimates tongue tip, body and dorsum, lips and jaw 100 times a second from the audio.</p></li>
+      </ol>
+    </div>
+    <div>
+      <ol start="4" style="padding-left:26px">
+        <li><p><b>Self-calibration.</b> The physical vocal-tract model renders utterances from postures it knows exactly; the inversion model estimates them from that audio; a learned linear map connects the two anatomies.</p></li>
+        <li><p><b>Target articulation.</b> CHIMERA, an open physical vocal-tract synthesiser compiled to WebAssembly, renders the target with sound, airflow and pressure.</p></li>
+        <li><p><b>Feedback.</b> Generated from phonetic features (place, manner, voicing, aspiration; vowel height, backness, rounding), so it works for any pair of sounds, not a fixed list.</p></li>
+        <li><p><b>Voice request.</b> faster-whisper turns "I want to learn the word …" into the target word.</p></li>
+      </ol>
+    </div>
+  </div>
+  <div class="n">7</div>
+</section>
+
+<section class="s">
+  <h2>Measured on real speech</h2>
+  <div class="cols tight">
+    <div>
+      <h3>Native Hindi speakers (Lingua Libre recordings)</h3>
+      <ul>
+        <li>टमाटर decoded as ʈəmɑːʈərə (retroflex), ताला as t̪ɑːlɑː (dental), तोता as t̪oːt̪ɑː.</li>
+        <li>ठंडा decoded as ʈʰⁿɖɑː (aspirated retroflex), खाना as kʰɑːnɑː (aspirated).</li>
+        <li>Native ताला and टमाटर score 100 against their targets.</li>
+      </ul>
+      <h3>An American t on a Hindi word</h3>
+      <p>A US English voice saying "tin" is decoded by the Hindi model as ʈʰ, the retroflex: the measured reason त sounds wrong in an American accent.</p>
+    </div>
+    <div>
+      <h3>Indian-accented English</h3>
+      <ul>
+        <li>"think" heard as tʰɪŋ: a stop instead of θ. Flagged with the place and airflow fix.</li>
+        <li>"vest" heard as "west". Flagged with the lip fix.</li>
+      </ul>
+      <h3>L2-ARCTIC, Hindi-L1 speakers (24 sentences) vs a US voice</h3>
+      <ul>
+        <li>Mean score 89 vs 92.</li>
+        <li>/w/ flagged in 22% of cases for Hindi-L1 speakers (heard as v or f), 0% for the US voice.</li>
+        <li>/θ/ and /ð/ were produced natively by these speakers and were not flagged: the tool does not invent errors.</li>
+      </ul>
+      <h3>Self-calibration fit (held-out R²)</h3>
+      <p>Tongue body 0.74 / 0.65, jaw 0.62, lips 0.62 to 0.68, tongue tip 0.38 / 0.53.</p>
+    </div>
+  </div>
+  <div class="n">8</div>
+</section>
+
+<section class="s">
+  <h2>What is measured and what is estimated</h2>
+  <div class="cols tight">
+    <div>
+      <p>A microphone cannot see the tongue. Articulate is explicit about the source of everything on screen:</p>
+      <ul>
+        <li><b class="green">Measured from your audio:</b> which phone was produced at each position, its timing, and how strongly the target sound is supported.</li>
+        <li><b class="amber">Estimated from your audio:</b> the continuous movement of tongue, jaw and lips, from an inversion model trained on articulography.</li>
+        <li><b>Taken from the detected sound:</b> the canonical tongue posture at each consonant, because the tongue tip is the least recoverable articulator from audio alone.</li>
+        <li><b>Physically simulated:</b> the target head, rendered by a vocal-tract model from the target IPA.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Known limitations</h3>
+      <ul>
+        <li>The inversion model was trained on American English speakers; estimates for Indian speakers and for retroflex sounds are approximate.</li>
+        <li>The vocal-tract model has no dental stop yet: the target head says त with an alveolar tip, while scoring uses the dental target.</li>
+        <li>The Hindi phone model has no published accuracy figures. Tamil ழ is shown as a target but its detection is not validated.</li>
+        <li>Spoken word requests can be misheard; a text box corrects them.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="n">9</div>
+</section>
+
+<section class="s">
+  <h2>Third-party dependencies, costs and availability risks</h2>
+  <table class="dense">
+    <tr><th>Dependency</th><th>Role</th><th>Cost</th><th>Availability risk and mitigation</th></tr>
+    <tr><td>CHIMERA (MIT, open source)</td><td>Physical vocal-tract synthesis and 3D heads</td><td>Free; runs in the browser (WebAssembly) and as a server CLI</td><td>Forked into the repository; no external service</td></tr>
+    <tr><td>facebook/wav2vec2-lv-60-espeak-cv-ft (Apache-2.0)</td><td>IPA phone recognition</td><td>Free weights; self-hosted</td><td>Download from Hugging Face; weights can be mirrored to own storage</td></tr>
+    <tr><td>xnpx/wav2vec2-large-xlsr-ipa-phonemes (Apache-2.0)</td><td>Hindi phone recognition</td><td>Free; self-hosted</td><td>Single-author model with no published accuracy: to be validated with native-speaker panels, replaceable by a fine-tuned IndicVoices model</td></tr>
+    <tr><td>Berkeley articulatory inversion + facebook/hubert-large-ll60k (Apache-2.0)</td><td>Articulation estimate</td><td>Free; 37 MB + 1.2 GB weights, bundled or cached</td><td>Inversion weights are shipped in the image; no network dependency at run time</td></tr>
+    <tr><td>faster-whisper small (MIT)</td><td>Spoken word requests</td><td>Free; self-hosted</td><td>Fallback is the text box</td></tr>
+    <tr><td>espeak-ng (GPL-3.0, called as a program)</td><td>Text to IPA for 100+ languages</td><td>Free</td><td>Indian-language rules are partial; Hindi output is post-processed; curated lexicons per language</td></tr>
+    <tr><td>Browser speech synthesis</td><td>Spoken advice in English and Hindi</td><td>Free</td><td>Hindi voice availability depends on the device; a server TTS can replace it</td></tr>
+    <tr><td>Compute (AWS)</td><td>Hosting the speech service</td><td>One T4 GPU instance about USD 0.53/hour; CPU analysis about 0.5 s per attempt, well under ₹0.01 per attempt</td><td>No paid API in the core loop; runs on CPU-only machines</td></tr>
+  </table>
+  <div class="n">10</div>
+</section>
+
+<section class="s">
+  <h2>Go-to-market</h2>
+  <div class="cols tight">
+    <div>
+      <h3>1. A shareable "say my name" link</h3>
+      <p>Anyone records or types their name and shares a link. The recipient sees and hears how the name is made and practises it. Every share introduces a new user to the product with a personal reason to try it.</p>
+      <h3>2. Colleges and placement cells</h3>
+      <p>Free web access for students preparing for interviews; institution dashboards showing which sounds a cohort struggles with.</p>
+      <h3>3. Voice and accent training teams</h3>
+      <p>Per-seat licences for customer-support and IT-services training: trainees self-practise the sounds the trainer flagged; trainers see progress per sound.</p>
+    </div>
+    <div>
+      <h3>4. Indian-language learning</h3>
+      <p>Partnerships with language teachers, state language-learning programmes and community groups for migrants; Hindi, Tamil, Telugu, Bengali, Kannada, Malayalam, Marathi targets.</p>
+      <h3>Pricing</h3>
+      <ul>
+        <li>Free: learn any word, three modes, basic history.</li>
+        <li>Personal plan: unlimited drills, personal sound map, progress over time.</li>
+        <li>Institutions: per-seat pricing, cohort analytics, custom word lists.</li>
+        <li>API: the analysis service for edtech platforms that want physical pronunciation feedback.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="n">11</div>
+</section>
+
+<section class="s">
+  <h2>Launch plan</h2>
+  <table>
+    <tr><th style="width:18%">Phase</th><th>What ships</th><th style="width:34%">How it is validated</th></tr>
+    <tr><td>Prototype (now)</td><td>Web app with three modes, English and Hindi detection, physical target heads, spoken coaching in English and Hindi, docker compose deployment</td><td>Measured on native Hindi recordings, Hindi-L1 English (L2-ARCTIC) and US English</td></tr>
+    <tr><td>Pilot</td><td>Two colleges and one voice and accent training team; "say my name" links; per-sound progress reports</td><td>Before/after scores per sound; trainer agreement with flagged sounds; native-speaker review of Hindi and Tamil targets</td></tr>
+    <tr><td>Indian languages</td><td>Tamil, Telugu, Bengali, Kannada, Malayalam, Marathi targets with curated lexicons; dental stops and retroflex curl added to the vocal-tract model</td><td>Phone models evaluated per language with native speakers</td></tr>
+    <tr><td>Mobile and scale</td><td>Android app, on-device phone recognition for low bandwidth, full sentences with stress and intonation</td><td>Retention and improvement per sound across cohorts</td></tr>
+    <tr><td>Platform</td><td>Analysis API for edtech and training platforms; institution dashboards</td><td>Partner integrations</td></tr>
+  </table>
+  <div class="n">12</div>
+</section>
+
+<section class="s">
+  <h2>Roadmap for the product</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li><b>Better articulation estimates for Indian speakers</b>: fine-tune the inversion on Indian articulatory and ultrasound data; recover retroflex curl directly.</li>
+        <li><b>More sounds in the vocal-tract model</b>: dental stops, breathy-voiced stops (भ, घ), Tamil ழ and ற.</li>
+        <li><b>Sentence-level practice</b>: stress, rhythm and intonation, shown as airflow and vocal-fold activity.</li>
+        <li><b>Real-time mode</b>: the head follows the voice while speaking.</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li><b>Song and recitation practice</b>: imitate a singer's or reciter's articulation phrase by phrase.</li>
+        <li><b>Teacher tools</b>: assign words, see which sounds a class struggles with.</li>
+        <li><b>Speech practice support</b>: visual articulation drills for children and adults working on specific sounds, positioned as practice alongside professional care.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="n">13</div>
+</section>
+
+<section class="s">
+  <h1 style="font-size:52px">Don't just hear how a language is spoken.</h1>
+  <h1 style="font-size:52px; color:#5be381">See how it is made.</h1>
+  <p class="sub" style="margin-top:36px">Articulate: speak a word, see your mouth next to the target, get a physical fix, and try again until the sound changes.</p>
+  <p class="sub">Open source components, self-hosted models, runs with docker compose and no API keys.</p>
+  <div class="n">14</div>
+</section>
+
+</body>
+</html>
